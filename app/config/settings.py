@@ -1,0 +1,244 @@
+"""
+Citizen AI Engine — Application Settings.
+
+Layer:
+    Core → Configuration
+
+Responsibility:
+    Strongly-typed settings loaded from environment variables using
+    pydantic-settings. Organized into logical groups. The singleton
+    accessor `get_settings()` provides a cached instance used across
+    the application via FastAPI dependency injection.
+
+    Settings are validated at startup; missing required values produce
+    clear error messages instead of silent failures at runtime.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr, computed_field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+# ── Application ────────────────────────────────────────────────
+
+
+class AppSettings(BaseSettings):
+    """Core application identity and behavior flags."""
+
+    model_config = SettingsConfigDict(env_prefix="", extra="ignore")
+
+    app_name: str = Field(default="citizen-ai-engine", alias="APP_NAME")
+    app_env: Literal["development", "staging", "production"] = Field(
+        default="development", alias="APP_ENV"
+    )
+    app_version: str = Field(default="0.1.0", alias="APP_VERSION")
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = Field(
+        default="INFO", alias="LOG_LEVEL"
+    )
+    debug: bool = Field(default=False, alias="DEBUG")
+
+
+# ── FastAPI Server ─────────────────────────────────────────────
+
+
+class ServerSettings(BaseSettings):
+    """FastAPI / Uvicorn server binding."""
+
+    model_config = SettingsConfigDict(env_prefix="API_", extra="ignore")
+
+    host: str = Field(default="0.0.0.0", alias="API_HOST")
+    port: int = Field(default=8000, alias="API_PORT")
+
+
+# ── Google / Gemini ────────────────────────────────────────────
+
+
+class GeminiSettings(BaseSettings):
+    """Google Gemini API and Vertex AI configuration.
+
+    Two mutually-exclusive authentication paths:
+    - AI Studio: set GEMINI_API_KEY
+    - Vertex AI: set GOOGLE_GENAI_USE_VERTEXAI=true + project/location
+    """
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    gemini_api_key: SecretStr | None = Field(default=None, alias="GEMINI_API_KEY")
+    google_api_key: SecretStr | None = Field(default=None, alias="GOOGLE_API_KEY")
+    use_vertex_ai: bool = Field(default=False, alias="GOOGLE_GENAI_USE_VERTEXAI")
+    gcp_project: str | None = Field(default=None, alias="GOOGLE_CLOUD_PROJECT")
+    gcp_location: str = Field(default="us-central1", alias="GOOGLE_CLOUD_LOCATION")
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def effective_api_key(self) -> SecretStr | None:
+        """Return whichever key is available (GEMINI_API_KEY preferred)."""
+        return self.gemini_api_key or self.google_api_key
+
+
+# ── AI Configuration ──────────────────────────────────────────
+
+
+class AISettings(BaseSettings):
+    """Model selection and generation parameters."""
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    default_model: str = Field(default="gemini-3.5-flash", alias="DEFAULT_MODEL")
+    fast_model: str = Field(default="gemini-3.5-flash", alias="FAST_MODEL")
+    reasoning_model: str = Field(default="gemini-3.1-pro", alias="REASONING_MODEL")
+    embedding_model: str = Field(default="text-embedding-004", alias="EMBEDDING_MODEL")
+    max_output_tokens: int = Field(default=8192, alias="MAX_OUTPUT_TOKENS")
+    temperature: float = Field(default=0.1, alias="TEMPERATURE")
+
+
+# ── Vector Store (Qdrant) ─────────────────────────────────────
+
+
+class VectorStoreSettings(BaseSettings):
+    """Qdrant vector database connection."""
+
+    model_config = SettingsConfigDict(env_prefix="QDRANT_", extra="ignore")
+
+    url: str = Field(default="http://localhost:6333", alias="QDRANT_URL")
+    api_key: SecretStr | None = Field(default=None, alias="QDRANT_API_KEY")
+    collection_name: str = Field(default="scheme_knowledge", alias="QDRANT_COLLECTION_NAME")
+
+
+# ── PostgreSQL ────────────────────────────────────────────────
+
+
+class DatabaseSettings(BaseSettings):
+    """PostgreSQL connection for eligibility rules, workflow state, scheme metadata."""
+
+    model_config = SettingsConfigDict(env_prefix="POSTGRES_", extra="ignore")
+
+    host: str = Field(default="localhost", alias="POSTGRES_HOST")
+    port: int = Field(default=5432, alias="POSTGRES_PORT")
+    db: str = Field(default="citizen_ai", alias="POSTGRES_DB")
+    user: str = Field(default="citizen_ai", alias="POSTGRES_USER")
+    password: SecretStr = Field(default=SecretStr(""), alias="POSTGRES_PASSWORD")
+    database_url: str | None = Field(default=None, alias="DATABASE_URL")
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def dsn(self) -> str:
+        """Compute asyncpg-compatible DSN."""
+        if self.database_url:
+            return self.database_url
+        pwd = self.password.get_secret_value()
+        return f"postgresql://{self.user}:{pwd}@{self.host}:{self.port}/{self.db}"
+
+
+# ── Redis ─────────────────────────────────────────────────────
+
+
+class CacheSettings(BaseSettings):
+    """Redis for caching LLM responses, session state, rate limiting."""
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    url: str = Field(default="redis://localhost:6379/0", alias="REDIS_URL")
+
+
+# ── MinIO / Object Storage ────────────────────────────────────
+
+
+class StorageSettings(BaseSettings):
+    """MinIO for temporary document storage during OCR."""
+
+    model_config = SettingsConfigDict(env_prefix="MINIO_", extra="ignore")
+
+    endpoint: str = Field(default="localhost:9000", alias="MINIO_ENDPOINT")
+    access_key: str = Field(default="minioadmin", alias="MINIO_ACCESS_KEY")
+    secret_key: SecretStr = Field(default=SecretStr(""), alias="MINIO_SECRET_KEY")
+    bucket_name: str = Field(default="citizen-documents", alias="MINIO_BUCKET_NAME")
+    secure: bool = Field(default=False, alias="MINIO_SECURE")
+
+
+# ── Core Backend ──────────────────────────────────────────────
+
+
+class BackendSettings(BaseSettings):
+    """Connection to the Java/Spring Boot core backend."""
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    url: str = Field(default="http://localhost:8080", alias="CORE_BACKEND_URL")
+    api_key: SecretStr = Field(default=SecretStr(""), alias="CORE_BACKEND_API_KEY")
+
+
+# ── Kafka ─────────────────────────────────────────────────────
+
+
+class KafkaSettings(BaseSettings):
+    """Kafka producer configuration (optional)."""
+
+    model_config = SettingsConfigDict(env_prefix="KAFKA_", extra="ignore")
+
+    bootstrap_servers: str = Field(
+        default="localhost:9092", alias="KAFKA_BOOTSTRAP_SERVERS"
+    )
+    security_protocol: str = Field(default="PLAINTEXT", alias="KAFKA_SECURITY_PROTOCOL")
+
+
+# ── Observability ─────────────────────────────────────────────
+
+
+class ObservabilitySettings(BaseSettings):
+    """OpenTelemetry and Sentry configuration (optional)."""
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    otel_endpoint: str | None = Field(
+        default=None, alias="OTEL_EXPORTER_OTLP_ENDPOINT"
+    )
+    sentry_dsn: str | None = Field(default=None, alias="SENTRY_DSN")
+
+
+# ── Root Settings ─────────────────────────────────────────────
+
+
+class Settings(BaseSettings):
+    """
+    Root settings aggregating all configuration groups.
+
+    Usage::
+
+        from app.config import get_settings
+        settings = get_settings()
+        model = settings.ai.default_model
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Compose sub-settings (each reads its own env vars)
+    app: AppSettings = Field(default_factory=AppSettings)
+    server: ServerSettings = Field(default_factory=ServerSettings)
+    gemini: GeminiSettings = Field(default_factory=GeminiSettings)
+    ai: AISettings = Field(default_factory=AISettings)
+    vector_store: VectorStoreSettings = Field(default_factory=VectorStoreSettings)
+    database: DatabaseSettings = Field(default_factory=DatabaseSettings)
+    cache: CacheSettings = Field(default_factory=CacheSettings)
+    storage: StorageSettings = Field(default_factory=StorageSettings)
+    backend: BackendSettings = Field(default_factory=BackendSettings)
+    kafka: KafkaSettings = Field(default_factory=KafkaSettings)
+    observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return a cached singleton Settings instance.
+
+    The first call loads from environment / .env file.
+    Subsequent calls return the same object.
+    """
+    return Settings()

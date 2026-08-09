@@ -1,0 +1,66 @@
+# ── Environment & Secrets ──────────────────────────────────
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# ── Python ─────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+*.whl
+
+# ── Virtual Environments ──────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+
+# ── IDE ────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.settings/
+
+# ── Testing ────────────────────────────────────────────────
+.coverage
+.pytest_cache/
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# ── Docker ─────────────────────────────────────────────────
+docker-compose.override.yml
+
+# ── OS ─────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ── Data & Models (do not commit large files) ─────────────
+*.h5
+*.pt
+*.onnx
+*.bin
+*.safetensors
+data/
+models/
+
+# ── Logs ───────────────────────────────────────────────────
+logs/
+*.log
+
+# ── Temporary Files ───────────────────────────────────────
+tmp/
+temp/
+.tmp/

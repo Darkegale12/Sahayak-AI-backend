@@ -1,0 +1,10 @@
+# Sahayak AI Engine - Core Requirements
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.10.0
+pydantic-settings>=2.6.0
+google-genai>=1.0.0
+pymongo>=4.10.0
+python-dotenv>=1.0.0
+httpx>=0.28.0
+structlog>=24.4.0

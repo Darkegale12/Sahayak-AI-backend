@@ -16,6 +16,7 @@ from app.api.v1.ai import ai_router
 from app.api.v1.applications import applications_router
 from app.api.v1.documents import documents_router
 from app.api.v1.eligibility import eligibility_router
+from app.api.v1.endpoints.sahayak import router as sahayak_router
 from app.api.v1.health import health_router
 from app.api.v1.schemes import schemes_router
 
@@ -23,6 +24,7 @@ api_v1_router = APIRouter(prefix="/api/v1")
 
 # Mount sub-routers
 api_v1_router.include_router(health_router)
+api_v1_router.include_router(sahayak_router)
 api_v1_router.include_router(ai_router)
 api_v1_router.include_router(schemes_router)
 api_v1_router.include_router(documents_router)

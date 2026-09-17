@@ -31,7 +31,7 @@ class AppSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="", extra="ignore")
 
-    app_name: str = Field(default="citizen-ai-engine", alias="APP_NAME")
+    app_name: str = Field(default="sahayak-ai-engine", alias="APP_NAME")
     app_env: Literal["development", "staging", "production"] = Field(
         default="development", alias="APP_ENV"
     )
@@ -200,6 +200,20 @@ class ObservabilitySettings(BaseSettings):
     sentry_dsn: str | None = Field(default=None, alias="SENTRY_DSN")
 
 
+# ── MongoDB ───────────────────────────────────────────────────
+
+
+class MongoSettings(BaseSettings):
+    """MongoDB connection settings for user information DB."""
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    uri: str = Field(default="mongodb://localhost:27017", alias="MONGODB_URI")
+    database_name: str = Field(
+        default="BE_Project_Sahayak_AI_User_Information_DB", alias="MONGODB_DB_NAME"
+    )
+
+
 # ── Root Settings ─────────────────────────────────────────────
 
 
@@ -225,6 +239,7 @@ class Settings(BaseSettings):
     server: ServerSettings = Field(default_factory=ServerSettings)
     gemini: GeminiSettings = Field(default_factory=GeminiSettings)
     ai: AISettings = Field(default_factory=AISettings)
+    mongo: MongoSettings = Field(default_factory=MongoSettings)
     vector_store: VectorStoreSettings = Field(default_factory=VectorStoreSettings)
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     cache: CacheSettings = Field(default_factory=CacheSettings)

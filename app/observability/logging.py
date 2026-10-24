@@ -27,10 +27,10 @@ import structlog
 # ── Sensitive Data Redaction ──────────────────────────────────
 
 REDACTED_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"(?i)(api[_-]?key|password|secret|token|authorization)\s*[:=]\s*\S+"), r"\1=***REDACTED***"),
+    (re.compile(r"(api[_-]?key|password|secret|token|authorization)\s*[:=]\s*\S+", re.IGNORECASE), r"\1=***REDACTED***"),
     (re.compile(r"\b\d{4}\s?\d{4}\s?\d{4}\b"), "***AADHAAR_REDACTED***"),           # Aadhaar
     (re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b"), "***PAN_REDACTED***"),                   # PAN
-    (re.compile(r"\b\d{4,8}\b(?=.*(?i)otp)"), "***OTP_REDACTED***"),                 # OTP-like
+    (re.compile(r"\b\d{4,8}\b(?=.*otp)", re.IGNORECASE), "***OTP_REDACTED***"),                 # OTP-like
 ]
 
 

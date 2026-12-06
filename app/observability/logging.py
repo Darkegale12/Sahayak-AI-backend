@@ -1,17 +1,12 @@
 """
-Citizen AI Engine — Structured Logging.
+Citizen AI Engine — Core Structured & Terminal Logging using Loguru.
 
 Layer:
-    Core → Observability → Logging
+    Observability & Auditing
 
 Responsibility:
-    Configures structlog for JSON-formatted structured logging with
-    automatic sensitive-data redaction. Every log entry carries
-    correlation IDs (request_id, workflow_id) when available.
-
-Security:
-    The REDACTED_PATTERNS list ensures that API keys, passwords,
-    Aadhaar numbers, PAN numbers, and OTPs are never written to logs.
+    Configures Loguru colored terminal output with timestamp, module name, and sensitive data redaction.
+    Agent execution logs stream to the terminal without polluting the citizen MongoDB database.
 """
 
 from __future__ import annotations
@@ -21,92 +16,105 @@ import re
 import sys
 from typing import Any
 
-import structlog
-
+from loguru import logger
 
 # ── Sensitive Data Redaction ──────────────────────────────────
 
 REDACTED_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(api[_-]?key|password|secret|token|authorization)\s*[:=]\s*\S+", re.IGNORECASE), r"\1=***REDACTED***"),
-    (re.compile(r"\b\d{4}\s?\d{4}\s?\d{4}\b"), "***AADHAAR_REDACTED***"),           # Aadhaar
-    (re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b"), "***PAN_REDACTED***"),                   # PAN
-    (re.compile(r"\b\d{4,8}\b(?=.*otp)", re.IGNORECASE), "***OTP_REDACTED***"),                 # OTP-like
+    (re.compile(r"\b\d{4}\s?\d{4}\s?\d{4}\b"), "***AADHAAR_REDACTED***"),
+    (re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b"), "***PAN_REDACTED***"),
+    (re.compile(r"\b\d{4,8}\b(?=.*otp)", re.IGNORECASE), "***OTP_REDACTED***"),
 ]
 
 
-def _redact_sensitive_data(
-    _logger: Any, _method: str, event_dict: dict[str, Any]
-) -> dict[str, Any]:
-    """Structlog processor that scrubs sensitive patterns from log messages."""
-    for key, value in list(event_dict.items()):
-        if isinstance(value, str):
-            for pattern, replacement in REDACTED_PATTERNS:
-                value = pattern.sub(replacement, value)
-            event_dict[key] = value
-    return event_dict
+def redact_message(message: str) -> str:
+    """Scrub sensitive patterns from log messages."""
+    for pattern, replacement in REDACTED_PATTERNS:
+        message = pattern.sub(replacement, message)
+    return message
 
 
-# ── Setup ─────────────────────────────────────────────────────
+class InterceptHandler(logging.Handler):
+    """Intercept standard logging messages and route them into Loguru."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            level = logger.level(record.levelname).name
+        except ValueError:
+            level = record.levelno
+
+        frame, depth = logging.currentframe(), 2
+        while frame and frame.f_code.co_filename == logging.__file__:
+            frame = frame.f_back
+            depth += 1
+
+        logger.opt(depth=depth, exception=record.exc_info).log(
+            level, record.getMessage()
+        )
 
 
-def setup_logging(log_level: str = "INFO", json_format: bool = True) -> None:
-    """Configure structlog and standard logging for the application.
+def setup_logging(log_level: str = "INFO", json_format: bool = False) -> None:
+    """Configure Loguru colored terminal logging."""
+    logger.remove()
 
-    Args:
-        log_level: Minimum log level (DEBUG, INFO, WARNING, ERROR).
-        json_format: If True, output JSON lines. If False, use colored console output.
-    """
-    shared_processors: list[structlog.types.Processor] = [
-        structlog.contextvars.merge_contextvars,
-        structlog.stdlib.add_log_level,
-        structlog.stdlib.add_logger_name,
-        structlog.processors.TimeStamper(fmt="iso"),
-        structlog.processors.StackInfoRenderer(),
-        _redact_sensitive_data,
-    ]
-
-    if json_format:
-        renderer: structlog.types.Processor = structlog.processors.JSONRenderer()
-    else:
-        renderer = structlog.dev.ConsoleRenderer(colors=True)
-
-    structlog.configure(
-        processors=[
-            *shared_processors,
-            structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
-        ],
-        logger_factory=structlog.stdlib.LoggerFactory(),
-        wrapper_class=structlog.stdlib.BoundLogger,
-        cache_logger_on_first_use=True,
+    log_format = (
+        "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | "
+        "<level>{level: <8}</level> | "
+        "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - "
+        "<level>{message}</level>"
     )
 
-    formatter = structlog.stdlib.ProcessorFormatter(
-        processors=[
-            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-            renderer,
-        ],
+    logger.add(
+        sys.stderr,
+        format=log_format,
+        level=log_level.upper(),
+        colorize=True,
     )
 
-    handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(formatter)
+    # Intercept standard library logging
+    logging.basicConfig(handlers=[InterceptHandler()], level=0, force=True)
 
-    root_logger = logging.getLogger()
-    root_logger.handlers.clear()
-    root_logger.addHandler(handler)
-    root_logger.setLevel(getattr(logging, log_level.upper(), logging.INFO))
-
-    # Quiet noisy libraries
-    for name in ("httpx", "httpcore", "urllib3", "asyncio"):
+    # Quiet external noisy libraries
+    for name in ("httpx", "httpcore", "urllib3", "asyncio", "watchfiles"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
 
-def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
-    """Get a named structlog logger.
+class StructuredLoggerAdapter:
+    """Adapter wrapping Loguru to support both positional and keyword contextual logging."""
 
-    Args:
-        name: Logger name, typically __name__ of the calling module.
+    def __init__(self, name: str) -> None:
+        self._logger = logger.bind(name=name)
 
-    Returns:
-        A bound structured logger.
-    """
-    return structlog.get_logger(name)
+    def info(self, message: str, **kwargs: Any) -> None:
+        if kwargs:
+            extra = " ".join(f"{k}={v}" for k, v in kwargs.items())
+            self._logger.info(f"{message} | {extra}")
+        else:
+            self._logger.info(message)
+
+    def warning(self, message: str, **kwargs: Any) -> None:
+        if kwargs:
+            extra = " ".join(f"{k}={v}" for k, v in kwargs.items())
+            self._logger.warning(f"{message} | {extra}")
+        else:
+            self._logger.warning(message)
+
+    def error(self, message: str, **kwargs: Any) -> None:
+        if kwargs:
+            extra = " ".join(f"{k}={v}" for k, v in kwargs.items())
+            self._logger.error(f"{message} | {extra}")
+        else:
+            self._logger.error(message)
+
+    def debug(self, message: str, **kwargs: Any) -> None:
+        if kwargs:
+            extra = " ".join(f"{k}={v}" for k, v in kwargs.items())
+            self._logger.debug(f"{message} | {extra}")
+        else:
+            self._logger.debug(message)
+
+
+def get_logger(name: str | None = None) -> StructuredLoggerAdapter:
+    """Get a named structured logger."""
+    return StructuredLoggerAdapter(name or "citizen_engine")

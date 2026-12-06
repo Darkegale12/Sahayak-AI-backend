@@ -1,14 +1,21 @@
-# Agent Development Guide
+# Multi-Agent Architecture & Responsibilities
 
-## Overview
+## 1. Orchestration Model
 
-The `citizen-ai-engine` uses **Google ADK 2.x** (`google-adk`) as its primary multi-agent orchestration runtime. All specialized agents subclass `BaseAgent` and register tools.
+`citizen-ai-engine` uses a structured multi-agent pipeline powered by **Google Gemini (`google-genai`)** with deterministic Pydantic schemas for inter-agent handoffs and MongoDB/Redis persistence for workflow state.
 
-## How to Create a New Specialized Agent
+## 2. Core Agents
 
-1. **Define Agent Responsibility**: Create a new folder under `app/agents/<agent_name>/`.
-2. **Create Configuration**: Define `BaseAgentConfig` specifying name, description, model name, and system prompt.
-3. **Define Tools**: Implement Python functions with clear type hints and Google-style docstrings.
-4. **Implement Agent Subclass**: Inherit from `BaseAgent` and implement `async def execute(task_input, context)`.
-5. **Register in `AgentRegistry`**: Add the agent instance to `deps.py`.
-6. **Add Unit Test**: Add execution test in `tests/unit/test_agents.py`.
+| Agent | Responsibility | Input | Output |
+| :--- | :--- | :--- | :--- |
+| **`DocumentProfileAgent`** | Reads DigiLocker KYC + OCR-extracted document facts + stored MongoDB profile; normalizes demographics, income, category, landholding, and education. | `citizen_id`, raw DigiLocker/OCR payloads | `VerifiedCitizenContext` (flags low-confidence `< 0.75` fields) |
+| **`SchemeEligibilityAgent`** | Evaluates declarative scheme rules + Gemini reasoning; ranks and returns the **top 2–3 highest-value eligible schemes** with rationale and missing docs. | `VerifiedCitizenContext`, `schemes` catalog | `EvaluationSummaryResult` |
+| **`ApplicationAutoFillAgent`** | Maps `VerifiedCitizenContext` onto a scheme's declarative `form_schema` to produce a complete pre-filled draft. | `VerifiedCitizenContext`, `form_schema` | `AutoFilledApplicationDraft` |
+| **`SubmissionAndFallbackAgent`** | Executes submission via portal adapter; pauses immediately on OTP/CAPTCHA/consent (`REQUIRES_HUMAN_REVIEW`), or generates a pre-filled fallback packet (`FALLBACK_GUIDED_SUBMISSION`) if the portal fails. | `AutoFilledApplicationDraft`, portal adapter | `SubmissionResult` / `FallbackPacket` |
+| **`TrackingAndNotificationAgent`** | Monitors application status transitions, emits audit events, and dispatches in-app + Email/SMS notifications. | Workflow state transition event | `NotificationPayload` + `AuditLogEntry` |
+
+## 3. Agent Design Rules
+
+1. **Typed Contracts**: Every agent handoff uses strict Pydantic v2 models.
+2. **Deterministic First, LLM Second**: Hard eligibility thresholds (age, income caps, state) are evaluated deterministically before LLM ranking and explanation.
+3. **Human-in-the-Loop Safety**: No agent may bypass OTP, CAPTCHA, or legal consent gates.

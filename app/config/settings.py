@@ -206,12 +206,41 @@ class ObservabilitySettings(BaseSettings):
 class MongoSettings(BaseSettings):
     """MongoDB connection settings for user information DB."""
 
-    model_config = SettingsConfigDict(extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     uri: str = Field(default="mongodb://localhost:27017", alias="MONGODB_URI")
     database_name: str = Field(
         default="BE_Project_Sahayak_AI_User_Information_DB", alias="MONGODB_DB_NAME"
     )
+
+
+class SetuSettings(BaseSettings):
+    """Setu DigiLocker Sandbox API settings."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    base_url: str = Field(default="https://dg-sandbox.setu.co", alias="SETU_BASE_URL")
+    client_id: str = Field(default="", alias="SETU_CLIENT_ID")
+    client_secret: str = Field(default="", alias="SETU_CLIENT_SECRET")
+    product_instance_id: str = Field(default="", alias="SETU_PRODUCT_INSTANCE_ID")
+
+    def get_headers(self) -> dict:
+        return {
+            "x-client-id": self.client_id,
+            "x-client-secret": self.client_secret,
+            "x-product-instance-id": self.product_instance_id,
+            "Content-Type": "application/json",
+        }
+
+
+class OllamaSettings(BaseSettings):
+    """Local Ollama AI model settings."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    base_url: str = Field(default="http://localhost:11434", alias="OLLAMA_BASE_URL")
+    default_model: str = Field(default="qwen3:8b", alias="OLLAMA_MODEL")
+
 
 
 # ── Root Settings ─────────────────────────────────────────────
@@ -240,6 +269,8 @@ class Settings(BaseSettings):
     gemini: GeminiSettings = Field(default_factory=GeminiSettings)
     ai: AISettings = Field(default_factory=AISettings)
     mongo: MongoSettings = Field(default_factory=MongoSettings)
+    setu: SetuSettings = Field(default_factory=SetuSettings)
+    ollama: OllamaSettings = Field(default_factory=OllamaSettings)
     vector_store: VectorStoreSettings = Field(default_factory=VectorStoreSettings)
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     cache: CacheSettings = Field(default_factory=CacheSettings)

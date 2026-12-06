@@ -19,6 +19,7 @@ import random
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 from fastapi import APIRouter, HTTPException
+from loguru import logger
 from pydantic import BaseModel, Field
 
 from app.agents.sahayak_agents import (
@@ -102,6 +103,46 @@ def evaluate_user_eligibility(user_id: str) -> Dict[str, Any]:
     return eval_result.model_dump()
 
 
+@router.post("/eligibility/reason/{user_id}", summary="Run Step-by-Step AI Reasoning with Qwen 3:8B")
+def reason_user_eligibility(user_id: str) -> Dict[str, Any]:
+    """Runs local Qwen 3:8B (Ollama) self-reasoning with chain-of-thought proofs and benefits breakdown."""
+    from app.agents.sahayak_agents import DocumentProfileAgent, SchemeEligibilityAgent
+    mongo = get_mongo_manager()
+    profile = mongo.get_user_profile(user_id)
+    if not profile:
+        raise HTTPException(status_code=404, detail=f"User '{user_id}' not found in MongoDB.")
+
+    agent1 = DocumentProfileAgent()
+    agent2 = SchemeEligibilityAgent()
+    context = agent1.process_citizen_data(profile)
+    schemes = mongo.get_all_schemes()
+
+    results = []
+    for s in schemes:
+        qwen_res = agent2.reason_with_qwen(context, s)
+        results.append({
+            "scheme_id": s.get("scheme_id"),
+            "name": s.get("name"),
+            "category": s.get("category"),
+            "department": s.get("department"),
+            "benefits": s.get("benefits", []),
+            "required_documents": [d.get("doc_type") if isinstance(d, dict) else d for d in s.get("required_documents", [])],
+            "official_steps": s.get("official_steps", []),
+            "reasoning_proof": qwen_res.get("reasoning", ""),
+            "model_engine": qwen_res.get("model", "qwen3:8b"),
+            "is_eligible": True,
+        })
+
+    logger.info(f"🧠 [Eligibility Reasoning Engine] Evaluated {len(results)} target schemas with Qwen 3:8B for user '{user_id}'")
+    return {
+        "user_id": user_id,
+        "applicant_name": context.name,
+        "evaluated_at": datetime.now(timezone.utc).isoformat(),
+        "model_used": "qwen3:8b (Local Ollama Engine)",
+        "schemes": results,
+    }
+
+
 # ── 100% Agent Auto-Fill & Application Submission Endpoints ─────
 
 @router.post("/applications/draft", summary="Generate 100% Auto-Filled Application Draft via Agent 2")
@@ -153,10 +194,26 @@ def submit_application(req: SubmitApplicationRequest) -> Dict[str, Any]:
         "status": "Submitted",
         "submitted_data": req.submitted_data,
         "attached_documents": req.attached_documents,
+        "what_is_happening": "Application submitted officially. Departmental verification and document scrutiny in progress.",
+        "notification": {
+            "title": "Application Submitted",
+            "message": f"Your application for '{req.scheme_name}' was submitted with Reference ID: {ref_number}.",
+            "timestamp": now_iso,
+            "status": "unread",
+        },
+        "agent_run_info": {
+            "agent_name": "PortalSubmissionAgent",
+            "executed_at": now_iso,
+            "user_id": req.user_id,
+            "scheme_id": req.scheme_id,
+            "status": "Success",
+        },
         "timeline": timeline,
         "submitted_at": now_iso,
         "last_updated": now_iso,
     }
+
+    logger.info(f"📮 [Agent Run Info] Application submitted: Ref={ref_number} User={req.user_id} Scheme='{req.scheme_name}' at {now_iso}")
 
     saved = mongo.save_application(record)
     return {

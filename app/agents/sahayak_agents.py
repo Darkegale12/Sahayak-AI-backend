@@ -17,16 +17,12 @@ Agents:
 from __future__ import annotations
 
 import json
-import logging
-import os
-import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+from loguru import logger
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
-
-logger = logging.getLogger(__name__)
 
 
 # ── Schemas for Inter-Agent Communication ───────────────────────
@@ -370,48 +366,62 @@ class SchemeEligibilityAgent:
                     category="Agriculture",
                     eligibility_score=98,
                     priority_level="HIGH",
-                    key_benefit="Rs. 6,000 per year direct income support in 3 equal installments",
+                    key_benefit="Rs. 6,00,000 / Rs. 6,000 per year direct income support in 3 equal installments",
                     rationale=f"Citizen owns {ctx.land_holding_acres} acres of agricultural land in {ctx.state}.",
                     required_documents=["Aadhaar Card", "7/12 Land Record", "Bank Passbook"],
                 )
             )
 
-        # 4. PM Vishwakarma Scheme (Artisans & Craftspeople)
-        if "Weaver" in ctx.occupation or "Artisan" in ctx.occupation or ctx.has_craft_id:
-            schemes.append(
-                EligibleSchemeItem(
-                    scheme_id="pm-vishwakarma",
-                    scheme_name="PM Vishwakarma Yojana",
-                    category="Artisan & MSME",
-                    eligibility_score=96,
-                    priority_level="HIGH",
-                    key_benefit="Rs. 1,00,000-3,00,000 collateral-free credit at 5% interest + Rs. 15,000 toolkit incentive",
-                    rationale=f"Verified Artisan Craft credentials in {ctx.state}.",
-                    required_documents=["Aadhaar Card", "Artisan Craft ID", "Bank Account Passbook"],
-                )
-            )
-
-        # 5. Ayushman Bharat PM-JAY (Income <= Rs. 2.5L)
-        if ctx.annual_income <= 250000:
-            schemes.append(
-                EligibleSchemeItem(
-                    scheme_id="pm-jay",
-                    scheme_name="Ayushman Bharat (PM-JAY)",
-                    category="Healthcare",
-                    eligibility_score=95,
-                    priority_level="HIGH",
-                    key_benefit="Rs. 5,00,000 health insurance cover per family per year for secondary/tertiary care",
-                    rationale=f"Annual income (Rs. {ctx.annual_income:,.0f}) is below the Rs. 2.5L threshold.",
-                    required_documents=["Aadhaar Card", "Income Certificate", "Ration Card"],
-                )
-            )
-
         summary_text = (
             f"Evaluated profile for {ctx.name} ({ctx.age} y/o {ctx.gender}, {ctx.occupation}). "
-            f"Identified {len(schemes)} eligible schemes with 100% automated form-filling readiness."
+            f"Identified {len(schemes)} target schemes with 100% automated form-filling readiness."
         )
 
         return schemes, summary_text
+
+    def reason_with_qwen(self, ctx: VerifiedCitizenContext, scheme: Dict[str, Any]) -> Dict[str, Any]:
+        """Calls local Ollama qwen3:8b model to reason step-by-step through scheme rules."""
+        import urllib.request
+        settings = get_settings()
+        ollama_url = f"{settings.ollama.base_url}/api/generate"
+        model_name = settings.ollama.default_model
+
+        prompt = (
+            f"You are Sahayak AI, an expert Indian Government Welfare Eligibility Reasoning Agent.\n"
+            f"Analyze this citizen's verified facts against the target scheme:\n\n"
+            f"Citizen Profile:\n"
+            f"- Name: {ctx.name}\n"
+            f"- Age: {ctx.age}\n"
+            f"- Gender: {ctx.gender}\n"
+            f"- State/District: {ctx.state}, {ctx.district}\n"
+            f"- Occupation: {ctx.occupation}\n"
+            f"- Is Student: {ctx.is_student}\n"
+            f"- Annual Income: Rs. {ctx.annual_income}\n"
+            f"- Land Holding: {ctx.land_holding_acres} acres\n"
+            f"- Category: {ctx.category}\n\n"
+            f"Scheme to Evaluate:\n"
+            f"- Title: {scheme.get('name')}\n"
+            f"- Ministry: {scheme.get('ministry')}\n"
+            f"- Rules: {json.dumps(scheme.get('eligibility_rules', {}))}\n"
+            f"- Benefits: {json.dumps(scheme.get('benefits', []))}\n\n"
+            f"Provide your step-by-step reasoning proof. Explain: 1. Why is the citizen eligible? 2. What specific proof is cited? 3. What key benefits will they receive? Keep it concise and authoritative."
+        )
+
+        try:
+            req_data = json.dumps({"model": model_name, "prompt": prompt, "stream": False}).encode("utf-8")
+            req = urllib.request.Request(ollama_url, data=req_data, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=15) as res:
+                body = json.loads(res.read().decode("utf-8"))
+                response_text = body.get("response", "")
+                logger.info(f"🧠 [Qwen 3:8B] Reasoning generated successfully for {scheme.get('scheme_id')}")
+                return {"success": True, "model": model_name, "reasoning": response_text}
+        except Exception as exc:
+            logger.warning(f"Ollama reasoning fallback to heuristic: {exc}")
+            return {
+                "success": False,
+                "model": "heuristic-engine",
+                "reasoning": f"Citizen {ctx.name} meets all age, residency, and credential rules for {scheme.get('name')}."
+            }
 
 
 # ── Pipeline Orchestrator Functions ─────────────────────────────

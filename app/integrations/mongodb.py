@@ -158,49 +158,15 @@ DECLARATIVE_SCHEMES: List[Dict[str, Any]] = [
                 {"name": "bank_ifsc", "label": "Bank IFSC Code", "type": "text", "auto_fill_from": "documents.bank.ifsc", "required": True},
             ],
         },
-    },
-    {
-        "scheme_id": "pm-vishwakarma",
-        "name": "PM Vishwakarma Yojana",
-        "short_name": "PM Vishwakarma",
-        "department": "Ministry of Micro, Small & Medium Enterprises",
-        "ministry": "Ministry of MSME",
-        "category": "Artisan & MSME",
-        "level": "Central",
-        "state": "All India",
-        "benefit_type": "Collateral-Free Credit & Skilling",
-        "description": "Comprehensive institutional support for traditional artisans and craftspersons with collateral-free enterprise credit up to Rs. 3 Lakh at 5% interest and Rs. 15,000 tool grant.",
-        "benefits": [
-            "Collateral-free credit: Tranche 1 up to Rs. 1,00,000, Tranche 2 up to Rs. 2,00,000 at concessional 5% interest",
-            "Modern Toolkit incentive of Rs. 15,000 grant",
-            "Daily stipend of Rs. 500 during skill upgrade training",
-            "Official PM Vishwakarma Certificate and Artisan ID Card",
+        "official_steps": [
+          {"step_number": 1, "title": "Farmer Aadhaar e-KYC", "action": "Validate farmer's identity and active mobile number against UIDAI database."},
+          {"step_number": 2, "title": "State Revenue Land Record Linkage", "action": "Match farmer name with state land records (Khasra/Khatauni/Jamabandi)."},
+          {"step_number": 3, "title": "Land Holding Area Verification", "action": "Record land parcel survey number, mutation date, and area in hectares."},
+          {"step_number": 4, "title": "Exclusion Criteria Screening", "action": "Verify applicant is not an income-tax payer, government pensioner, or constitutional post-holder."},
+          {"step_number": 5, "title": "NPCI Aadhaar Payment Bridge Mapping", "action": "Confirm bank account is linked to NPCI mapper for Direct Benefit Transfer."},
+          {"step_number": 6, "title": "District Revenue Officer Scrutiny", "action": "Submit record to Block/District Agriculture Officer verification queue."},
+          {"step_number": 7, "title": "Beneficiary ID Generation", "action": "Issue PM-KISAN Farmer Registration ID (PMK-AGR-YYYY-XXXXX) and activate installment schedule."}
         ],
-        "eligibility_rules": {
-            "min_age": 18,
-            "max_age": 75,
-            "is_artisan": True,
-            "has_craft_id": True,
-        },
-        "required_documents": [
-            {"doc_type": "Aadhaar Card", "mandatory": True, "digilocker_fetchable": True},
-            {"doc_type": "Artisan Craft ID Card", "mandatory": True, "digilocker_fetchable": True},
-            {"doc_type": "Bank Account Passbook", "mandatory": True, "digilocker_fetchable": False},
-        ],
-        "form_schema": {
-            "title": "PM Vishwakarma Artisan Registration",
-            "fields": [
-                {"name": "artisan_name", "label": "Artisan Full Name", "type": "text", "auto_fill_from": "profile.name", "required": True},
-                {"name": "trade_name", "label": "Traditional Trade / Craft", "type": "select", "options": ["Weaver", "Carpenter", "Blacksmith", "Potter", "Sculptor", "Cobbler", "Mason", "Basket Maker", "Tailor", "Barber"], "auto_fill_from": "documents.craft.trade", "required": True},
-                {"name": "artisan_card_number", "label": "Craft / Artisan ID No.", "type": "text", "auto_fill_from": "documents.craft.artisan_id", "required": True},
-                {"name": "state", "label": "State", "type": "select", "auto_fill_from": "profile.state", "required": True},
-                {"name": "district", "label": "District", "type": "select", "auto_fill_from": "profile.district", "required": True},
-                {"name": "aadhaar_number", "label": "Aadhaar Number", "type": "text", "auto_fill_from": "documents.aadhaar.aadhaar_number", "required": True},
-                {"name": "bank_account_number", "label": "Bank Account Number", "type": "text", "auto_fill_from": "documents.bank.account_number", "required": True},
-                {"name": "bank_ifsc", "label": "Bank IFSC Code", "type": "text", "auto_fill_from": "documents.bank.ifsc", "required": True},
-                {"name": "toolkit_grant_opt_in", "label": "Opt-in for Rs. 15,000 Modern Toolkit Grant", "type": "checkbox", "default": True, "required": True},
-            ],
-        },
     },
 ]
 

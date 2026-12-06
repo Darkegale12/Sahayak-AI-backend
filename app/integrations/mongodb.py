@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
 from pymongo import MongoClient
 from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError
 
@@ -376,9 +377,17 @@ class MongoDBManager:
         self.uri = uri or settings.mongo.uri
         self.db_name = db_name or settings.mongo.database_name
         self.client: Optional[MongoClient] = None
+        self.db: Any = None
+        self.user_collection: Any = None
+        self.schemes_collection: Any = None
+        self.applications_collection: Any = None
+        self.documents_collection: Any = None
+        self.digilocker_consents_collection: Any = None
         self._in_memory_profiles: Dict[str, Dict[str, Any]] = {}
         self._in_memory_schemes: Dict[str, Dict[str, Any]] = {}
         self._in_memory_applications: Dict[str, Dict[str, Any]] = {}
+        self._in_memory_documents: Dict[str, Dict[str, Any]] = {}
+        self._in_memory_consents: Dict[str, Dict[str, Any]] = {}
         self.using_mock = False
         self._connect()
 
@@ -391,6 +400,9 @@ class MongoDBManager:
             self.user_collection = self.db["user_profiles"]
             self.schemes_collection = self.db["schemes"]
             self.applications_collection = self.db["applications"]
+            self.documents_collection = self.db["citizen_documents"]
+            self.digilocker_consents_collection = self.db["digilocker_consents"]
+            self._ensure_document_indexes()
             logger.info("Connected to MongoDB at %s (DB: %s)", self.uri, self.db_name)
         except (ConnectionFailure, ServerSelectionTimeoutError) as exc:
             logger.warning(
@@ -399,6 +411,19 @@ class MongoDBManager:
                 exc,
             )
             self.using_mock = True
+
+    def _ensure_document_indexes(self) -> None:
+        """Create indexes on citizen_documents and digilocker_consents collections."""
+        try:
+            if self.documents_collection is not None:
+                self.documents_collection.create_index("document_id", unique=True)
+                self.documents_collection.create_index([("citizen_id", 1), ("doc_type", 1), ("created_at", -1)])
+                self.documents_collection.create_index([("citizen_id", 1), ("storage.sha256", 1)])
+            if self.digilocker_consents_collection is not None:
+                self.digilocker_consents_collection.create_index("setu_request_id", unique=True)
+                self.digilocker_consents_collection.create_index([("citizen_id", 1), ("created_at", -1)])
+        except Exception as exc:
+            logger.warning("Failed to ensure MongoDB document vault indexes: %s", exc)
 
     def seed_database(self) -> Dict[str, Any]:
         """Seed both user profiles and declarative schemes into MongoDB."""
@@ -521,6 +546,137 @@ class MongoDBManager:
             return self.applications_collection.find_one({"application_id": application_id}, {"_id": 0})
 
         return self._in_memory_applications.get(application_id)
+
+    # ── Citizen Document Vault Methods (`citizen_documents`) ─────
+
+    def upsert_citizen_document(self, doc_record: Dict[str, Any]) -> Dict[str, Any]:
+        """Insert or update a citizen document metadata record."""
+        document_id = doc_record["document_id"]
+        record = dict(doc_record)
+        record["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+        if not self.using_mock and self.documents_collection is not None:
+            self.documents_collection.update_one(
+                {"document_id": document_id},
+                {"$set": record},
+                upsert=True,
+            )
+        else:
+            self._in_memory_documents[document_id] = record
+        return record
+
+    def get_citizen_document(self, document_id: str) -> Optional[Dict[str, Any]]:
+        """Fetch a single citizen document metadata record by document_id."""
+        if not self.using_mock and self.documents_collection is not None:
+            return self.documents_collection.find_one({"document_id": document_id}, {"_id": 0})
+        return self._in_memory_documents.get(document_id)
+
+    def list_citizen_documents(
+        self,
+        citizen_id: str,
+        doc_type: Optional[str] = None,
+        status: Optional[str] = None,
+        include_deleted: bool = False,
+    ) -> List[Dict[str, Any]]:
+        """List all documents owned by a specific citizen."""
+        if not self.using_mock and self.documents_collection is not None:
+            query: Dict[str, Any] = {"citizen_id": citizen_id}
+            if doc_type:
+                query["doc_type"] = doc_type
+            if status:
+                query["status"] = status
+            elif not include_deleted:
+                query["status"] = {"$ne": "deleted"}
+            return list(self.documents_collection.find(query, {"_id": 0}).sort("created_at", -1))
+
+        docs = [
+            d for d in self._in_memory_documents.values()
+            if d.get("citizen_id") == citizen_id
+            and (doc_type is None or d.get("doc_type") == doc_type)
+            and (
+                (status is not None and d.get("status") == status)
+                or (status is None and (include_deleted or d.get("status") != "deleted"))
+            )
+        ]
+        docs.sort(key=lambda item: str(item.get("created_at", "")), reverse=True)
+        return docs
+
+    def find_document_by_sha256(
+        self, citizen_id: str, sha256: str, doc_type: Optional[str] = None
+    ) -> Optional[Dict[str, Any]]:
+        """Find an existing non-deleted document with the same SHA-256 hash for reuse."""
+        if not self.using_mock and self.documents_collection is not None:
+            query: Dict[str, Any] = {
+                "citizen_id": citizen_id,
+                "storage.sha256": sha256,
+                "status": {"$ne": "deleted"},
+            }
+            if doc_type:
+                query["doc_type"] = doc_type
+            return self.documents_collection.find_one(query, {"_id": 0}, sort=[("created_at", -1)])
+
+        for doc in self.list_citizen_documents(citizen_id, doc_type=doc_type):
+            storage = doc.get("storage") or {}
+            if storage.get("sha256") == sha256:
+                return doc
+        return None
+
+    def delete_citizen_document(self, document_id: str, citizen_id: str) -> bool:
+        """Delete a document record belonging to citizen_id."""
+        if not self.using_mock and self.documents_collection is not None:
+            res = self.documents_collection.delete_one({"document_id": document_id, "citizen_id": citizen_id})
+            return bool(res.deleted_count)
+
+        existing = self._in_memory_documents.get(document_id)
+        if existing and existing.get("citizen_id") == citizen_id:
+            self._in_memory_documents.pop(document_id, None)
+            return True
+        return False
+
+    # ── DigiLocker Consent Audit Methods (`digilocker_consents`) ─
+
+    def upsert_digilocker_consent(self, consent_record: Dict[str, Any]) -> Dict[str, Any]:
+        """Store or update a DigiLocker consent audit record."""
+        req_id = consent_record["setu_request_id"]
+        record = dict(consent_record)
+        record["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+        if not self.using_mock and self.digilocker_consents_collection is not None:
+            self.digilocker_consents_collection.update_one(
+                {"setu_request_id": req_id},
+                {"$set": record},
+                upsert=True,
+            )
+        else:
+            self._in_memory_consents[req_id] = record
+        return record
+
+    def get_digilocker_consent(self, setu_request_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve a DigiLocker consent record by request ID."""
+        if not self.using_mock and self.digilocker_consents_collection is not None:
+            return self.digilocker_consents_collection.find_one(
+                {"setu_request_id": setu_request_id}, {"_id": 0}
+            )
+        return self._in_memory_consents.get(setu_request_id)
+
+    def sync_confirmed_document_to_profile(
+        self, citizen_id: str, doc_summary: Dict[str, Any]
+    ) -> None:
+        """Attach/update confirmed document summary inside user_profiles if profile exists."""
+        profile = self.get_user_profile(citizen_id)
+        if not profile:
+            return
+        updated_profile = dict(profile)
+        docs = [d for d in updated_profile.get("documents", []) if d.get("doc_id") != doc_summary.get("doc_id")]
+        docs.append(doc_summary)
+        updated_profile["documents"] = docs
+        if not self.using_mock and self.user_collection is not None:
+            self.user_collection.update_one(
+                {"user_id": citizen_id},
+                {"$set": {"documents": docs}},
+            )
+        else:
+            self._in_memory_profiles[citizen_id] = updated_profile
 
 
 # Singleton instance helper

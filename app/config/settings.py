@@ -22,7 +22,6 @@ from typing import Literal
 from pydantic import Field, SecretStr, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 # ── Application ────────────────────────────────────────────────
 
 
@@ -149,15 +148,61 @@ class CacheSettings(BaseSettings):
 
 
 class StorageSettings(BaseSettings):
-    """MinIO for temporary document storage during OCR."""
+    """MinIO / S3-compatible object storage for Sahayak AI Engine documents."""
 
     model_config = SettingsConfigDict(env_prefix="MINIO_", extra="ignore")
 
     endpoint: str = Field(default="localhost:9000", alias="MINIO_ENDPOINT")
     access_key: str = Field(default="minioadmin", alias="MINIO_ACCESS_KEY")
-    secret_key: SecretStr = Field(default=SecretStr(""), alias="MINIO_SECRET_KEY")
-    bucket_name: str = Field(default="citizen-documents", alias="MINIO_BUCKET_NAME")
+    secret_key: SecretStr = Field(default=SecretStr("minioadmin"), alias="MINIO_SECRET_KEY")
+    bucket_name: str = Field(default="sahayak-docs", alias="MINIO_BUCKET_NAME")
     secure: bool = Field(default=False, alias="MINIO_SECURE")
+    region: str = Field(default="us-east-1", alias="MINIO_REGION")
+
+
+class DocumentVaultSettings(BaseSettings):
+    """Document vault validation, OCR, retention, and security settings."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    max_upload_size_bytes: int = Field(
+        default=10 * 1024 * 1024,
+        alias="DOCUMENT_MAX_UPLOAD_SIZE_BYTES",
+    )
+    min_confidence_threshold: float = Field(
+        default=0.75,
+        alias="OCR_MIN_CONFIDENCE_THRESHOLD",
+    )
+    raw_file_retention_days: int = Field(
+        default=7,
+        alias="DOCUMENT_RAW_RETENTION_DAYS",
+    )
+    sse_enabled: bool = Field(
+        default=True,
+        alias="DOCUMENT_SSE_ENABLED",
+    )
+    aadhaar_hmac_secret: SecretStr = Field(
+        default=SecretStr("sahayak-dev-aadhaar-hmac-secret-change-in-prod"),
+        alias="AADHAAR_HMAC_SECRET",
+    )
+    enable_paddleocr: bool = Field(
+        default=True,
+        alias="ENABLE_PADDLEOCR",
+    )
+
+
+class AuthSettings(BaseSettings):
+    """Supabase JWT authentication and citizen identity settings."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    supabase_url: str = Field(default="", alias="NEXT_PUBLIC_SUPABASE_URL")
+    supabase_jwt_secret: SecretStr | None = Field(
+        default=None, alias="SUPABASE_JWT_SECRET"
+    )
+    allow_dev_header_auth: bool = Field(
+        default=True, alias="ALLOW_DEV_HEADER_AUTH"
+    )
 
 
 # ── Core Backend ──────────────────────────────────────────────
@@ -215,7 +260,7 @@ class MongoSettings(BaseSettings):
 
 
 class SetuSettings(BaseSettings):
-    """Setu DigiLocker Sandbox API settings."""
+    """Setu DigiLocker Sandbox / Production API settings."""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -223,8 +268,35 @@ class SetuSettings(BaseSettings):
     client_id: str = Field(default="", alias="SETU_CLIENT_ID")
     client_secret: str = Field(default="", alias="SETU_CLIENT_SECRET")
     product_instance_id: str = Field(default="", alias="SETU_PRODUCT_INSTANCE_ID")
+    redirect_url: str = Field(
+        default="http://localhost:8443/dashboard?digilocker=success",
+        alias="SETU_REDIRECT_URL",
+    )
+    session_ttl_seconds: int = Field(
+        default=3600,
+        alias="DIGILOCKER_SESSION_TTL_SECONDS",
+    )
+    use_mock_when_unconfigured: bool = Field(
+        default=True,
+        alias="DIGILOCKER_USE_MOCK_WHEN_UNCONFIGURED",
+    )
 
-    def get_headers(self) -> dict:
+    @property
+    def is_configured(self) -> bool:
+        """Return True only when real Setu DigiLocker credentials are provided."""
+        placeholders = {
+            "",
+            "your_setu_client_id_here",
+            "your_setu_client_secret_here",
+            "your_setu_product_instance_id_here",
+        }
+        return (
+            self.client_id.strip() not in placeholders
+            and self.client_secret.strip() not in placeholders
+            and self.product_instance_id.strip() not in placeholders
+        )
+
+    def get_headers(self) -> dict[str, str]:
         return {
             "x-client-id": self.client_id,
             "x-client-secret": self.client_secret,
@@ -275,6 +347,8 @@ class Settings(BaseSettings):
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     cache: CacheSettings = Field(default_factory=CacheSettings)
     storage: StorageSettings = Field(default_factory=StorageSettings)
+    document_vault: DocumentVaultSettings = Field(default_factory=DocumentVaultSettings)
+    auth: AuthSettings = Field(default_factory=AuthSettings)
     backend: BackendSettings = Field(default_factory=BackendSettings)
     kafka: KafkaSettings = Field(default_factory=KafkaSettings)
     observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)

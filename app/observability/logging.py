@@ -21,8 +21,10 @@ from loguru import logger
 # ── Sensitive Data Redaction ──────────────────────────────────
 
 REDACTED_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"(api[_-]?key|password|secret|token|authorization)\s*[:=]\s*\S+", re.IGNORECASE), r"\1=***REDACTED***"),
-    (re.compile(r"\b\d{4}\s?\d{4}\s?\d{4}\b"), "***AADHAAR_REDACTED***"),
+    (re.compile(r"(api[_-]?key|password|secret|token|authorization|x-client-secret)\s*[:=]\s*\S+", re.IGNORECASE), r"\1=***REDACTED***"),
+    (re.compile(r"(X-Amz-Signature|X-Amz-Credential|Signature|AWSAccessKeyId)=[^&\s]+", re.IGNORECASE), r"\1=***REDACTED***"),
+    (re.compile(r"Bearer\s+[A-Za-z0-9\-_\.]+", re.IGNORECASE), "Bearer ***REDACTED***"),
+    (re.compile(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b"), "***AADHAAR_REDACTED***"),
     (re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b"), "***PAN_REDACTED***"),
     (re.compile(r"\b\d{4,8}\b(?=.*otp)", re.IGNORECASE), "***OTP_REDACTED***"),
 ]
@@ -33,6 +35,26 @@ def redact_message(message: str) -> str:
     for pattern, replacement in REDACTED_PATTERNS:
         message = pattern.sub(replacement, message)
     return message
+
+
+def redact_value(key: str, value: Any) -> str:
+    """Redact sensitive key-value pairs before logging."""
+    sensitive_keys = {
+        "aadhaar",
+        "aadhaar_number",
+        "account_number",
+        "raw_text",
+        "token",
+        "access_token",
+        "auth_token",
+        "secret",
+        "password",
+        "presigned_url",
+        "signed_url",
+    }
+    if key.lower() in sensitive_keys:
+        return "***REDACTED***"
+    return redact_message(str(value))
 
 
 class InterceptHandler(logging.Handler):
@@ -81,38 +103,29 @@ def setup_logging(log_level: str = "INFO", json_format: bool = False) -> None:
 
 
 class StructuredLoggerAdapter:
-    """Adapter wrapping Loguru to support both positional and keyword contextual logging."""
+    """Adapter wrapping Loguru to support both positional and keyword contextual logging with PII redaction."""
 
     def __init__(self, name: str) -> None:
         self._logger = logger.bind(name=name)
 
-    def info(self, message: str, **kwargs: Any) -> None:
-        if kwargs:
-            extra = " ".join(f"{k}={v}" for k, v in kwargs.items())
-            self._logger.info(f"{message} | {extra}")
-        else:
-            self._logger.info(message)
+    def _format(self, message: str, kwargs: dict[str, Any]) -> str:
+        safe_msg = redact_message(message)
+        if not kwargs:
+            return safe_msg
+        extra = " ".join(f"{k}={redact_value(k, v)}" for k, v in kwargs.items())
+        return f"{safe_msg} | {extra}"
 
-    def warning(self, message: str, **kwargs: Any) -> None:
-        if kwargs:
-            extra = " ".join(f"{k}={v}" for k, v in kwargs.items())
-            self._logger.warning(f"{message} | {extra}")
-        else:
-            self._logger.warning(message)
+    def info(self, event: str, /, **kwargs: Any) -> None:
+        self._logger.info(self._format(event, kwargs))
 
-    def error(self, message: str, **kwargs: Any) -> None:
-        if kwargs:
-            extra = " ".join(f"{k}={v}" for k, v in kwargs.items())
-            self._logger.error(f"{message} | {extra}")
-        else:
-            self._logger.error(message)
+    def warning(self, event: str, /, **kwargs: Any) -> None:
+        self._logger.warning(self._format(event, kwargs))
 
-    def debug(self, message: str, **kwargs: Any) -> None:
-        if kwargs:
-            extra = " ".join(f"{k}={v}" for k, v in kwargs.items())
-            self._logger.debug(f"{message} | {extra}")
-        else:
-            self._logger.debug(message)
+    def error(self, event: str, /, **kwargs: Any) -> None:
+        self._logger.error(self._format(event, kwargs))
+
+    def debug(self, event: str, /, **kwargs: Any) -> None:
+        self._logger.debug(self._format(event, kwargs))
 
 
 def get_logger(name: str | None = None) -> StructuredLoggerAdapter:

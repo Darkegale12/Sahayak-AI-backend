@@ -44,17 +44,29 @@ docker-compose.override.yml
 
 # ── OS ─────────────────────────────────────────────────────
 .DS_Store
+__MACOSX/
 Thumbs.db
 Desktop.ini
 
-# ── Data & Models (do not commit large files) ─────────────
+# ── Data & Heavyweight Models (never commit large weights) ─
 *.h5
 *.pt
+*.pth
 *.onnx
+*.onnx_data
 *.bin
 *.safetensors
+*.msgpack
+*.gguf
+*.ckpt
+*.pb
+*.tflite
 data/
-models/
+rag_models/
+models/*
+!models/embeddings/
+models/embeddings/*
+!models/embeddings/README.md
 
 # ── Logs ───────────────────────────────────────────────────
 logs/

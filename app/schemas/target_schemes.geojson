@@ -1,0 +1,178 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "title": "Sahayak AI Engine — Official Target Government Schemas",
+    "version": "2.0.0",
+    "jurisdiction": "Republic of India",
+    "total_schemes": 3,
+    "last_updated": "2026-10-24"
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "id": "nvsp-voter-id",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [68.1766, 7.9655],
+            [97.4026, 7.9655],
+            [97.4026, 35.494],
+            [68.1766, 35.494],
+            [68.1766, 7.9655]
+          ]
+        ]
+      },
+      "properties": {
+        "scheme_id": "nvsp-voter-id",
+        "name": "NVSP Form 6 — New Voter ID Card Registration",
+        "short_name": "Voter ID Card",
+        "department": "Election Commission of India (ECI)",
+        "ministry": "Ministry of Law and Justice",
+        "category": "Civic & Identity",
+        "level": "Central",
+        "state": "All India",
+        "portal_url": "https://voters.eci.gov.in",
+        "benefit_type": "Official Identity & Voting Rights",
+        "description": "Statutory Form 6 application for registration of eligible citizens who have attained 18 years of age. Generates digital e-EPIC and delivers physical Voter ID card.",
+        "benefits": [
+          "Constitutional right to vote in all national, state, and local elections",
+          "Official Government photo identity card (e-EPIC)",
+          "Nationally recognized valid proof of identity, age, and address"
+        ],
+        "eligibility_rules": {
+          "min_age": 18,
+          "max_age": 120,
+          "citizenship": "Indian",
+          "must_be_resident": true
+        },
+        "required_documents": [
+          { "doc_type": "Aadhaar Card", "mandatory": true, "digilocker_fetchable": true, "purpose": "Identity and Unique Identification" },
+          { "doc_type": "10th Board Marksheet (Age Proof)", "mandatory": true, "digilocker_fetchable": true, "purpose": "Date of Birth and Age Proof" },
+          { "doc_type": "Address Proof", "mandatory": false, "digilocker_fetchable": true, "purpose": "Constituency Residence Verification" }
+        ],
+        "official_steps": [
+          { "step_number": 1, "title": "Constituency Mapping", "action": "Map citizen's state, district, and electoral assembly constituency." },
+          { "step_number": 2, "title": "Personal Details Ingestion", "action": "Populate applicant full name, gender, date of birth, and passport-size photo." },
+          { "step_number": 3, "title": "Relative Association", "action": "Record father's / mother's / spouse's name and relation code." },
+          { "step_number": 4, "title": "Contact & Aadhaar Linkage", "action": "Verify mobile number via OTP and link Aadhaar number for de-duplication." },
+          { "step_number": 5, "title": "Residential Address Verification", "action": "Capture house number, street, town, postal code, and tehsil with address proof." },
+          { "step_number": 6, "title": "Constituency Declaration & Sign-off", "action": "Generate declaration that citizen has not registered in another constituency." },
+          { "step_number": 7, "title": "Portal Transmission & Tracking ID", "action": "Transmit signed Form 6 to ECI gateway and generate Reference ID (ECI-VOT-YYYY-XXXXX)." }
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "nsp-scholarship",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [68.1766, 7.9655],
+            [97.4026, 7.9655],
+            [97.4026, 35.494],
+            [68.1766, 35.494],
+            [68.1766, 7.9655]
+          ]
+        ]
+      },
+      "properties": {
+        "scheme_id": "nsp-scholarship",
+        "name": "National Scholarship Portal — Post-Matric Technical Higher Education",
+        "short_name": "NSP Student Scholarship",
+        "department": "Department of Higher Education / Social Justice",
+        "ministry": "Ministry of Education",
+        "category": "Education",
+        "level": "Central",
+        "state": "All India",
+        "portal_url": "https://scholarships.gov.in",
+        "benefit_type": "Direct Tuition Reimbursement & Stipend",
+        "description": "Comprehensive scholarship covering 100% college tuition fees and annual maintenance allowance for technical, engineering, and undergraduate students from SC/ST/OBC/EWS families.",
+        "benefits": [
+          "100% full tuition and examination fee waiver credited directly to institution",
+          "Annual maintenance allowance of up to Rs. 50,000 paid to student's bank account",
+          "Study device grant and essential textbook allowances"
+        ],
+        "eligibility_rules": {
+          "min_age": 16,
+          "max_age": 28,
+          "is_student": true,
+          "max_family_income": 250000,
+          "allowed_categories": ["SC", "ST", "OBC", "EWS"]
+        },
+        "required_documents": [
+          { "doc_type": "Aadhaar Card", "mandatory": true, "digilocker_fetchable": true, "purpose": "Aadhaar One-Time-Registration (OTR)" },
+          { "doc_type": "12th Board Marksheet", "mandatory": true, "digilocker_fetchable": true, "purpose": "Academic eligibility verification" },
+          { "doc_type": "College Enrollment ID", "mandatory": true, "digilocker_fetchable": true, "purpose": "Proof of active regular higher education enrollment" },
+          { "doc_type": "Caste Certificate", "mandatory": true, "digilocker_fetchable": true, "purpose": "Social category quota reservation" },
+          { "doc_type": "Income Certificate", "mandatory": true, "digilocker_fetchable": true, "purpose": "Annual family income threshold check" }
+        ],
+        "official_steps": [
+          { "step_number": 1, "title": "Aadhaar One-Time Registration (OTR)", "action": "Authenticate citizen identity via Aadhaar face/OTP to create verified NSP OTR ID." },
+          { "step_number": 2, "title": "Institute AISHE Code Matching", "action": "Verify accredited college or university registration using official AISHE database." },
+          { "step_number": 3, "title": "Academic Marks & Enrollment Ingestion", "action": "Fetch 10th and 12th marksheet percentages and verify course branch and year." },
+          { "step_number": 4, "title": "Category & Income Cross-Validation", "action": "Validate state caste certificate and Tehsildar income certificate validity." },
+          { "step_number": 5, "title": "NPCI Bank Account DBT Mapping", "action": "Verify that citizen's bank account has Aadhaar seeding enabled for DBT." },
+          { "step_number": 6, "title": "Scholarship Fee Computation", "action": "Calculate permissible institutional tuition fee waiver + monthly stipend." },
+          { "step_number": 7, "title": "Institute Verification Queue Dispatch", "action": "Submit application to Institute Verification Officer with Reference ID (NSP-SCH-YYYY-XXXXX)." }
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "pm-kisan",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [68.1766, 7.9655],
+            [97.4026, 7.9655],
+            [97.4026, 35.494],
+            [68.1766, 35.494],
+            [68.1766, 7.9655]
+          ]
+        ]
+      },
+      "properties": {
+        "scheme_id": "pm-kisan",
+        "name": "Pradhan Mantri Kisan Samman Nidhi (PM-KISAN)",
+        "short_name": "PM-Kisan",
+        "department": "Department of Agriculture and Farmers Welfare",
+        "ministry": "Ministry of Agriculture",
+        "category": "Agriculture",
+        "level": "Central",
+        "state": "All India",
+        "portal_url": "https://pmkisan.gov.in",
+        "benefit_type": "Direct Benefit Transfer (DBT)",
+        "description": "Direct financial assistance of Rs. 6,000 per year in three 4-monthly installments of Rs. 2,000 directly transferred to bank accounts of landholding farmer families.",
+        "benefits": [
+          "Rs. 6,000 annual income support in three direct installments of Rs. 2,000",
+          "Zero middleman direct bank transfer (DBT) linked to Aadhaar",
+          "Automatic eligibility for concessional Kisan Credit Card (KCC) loans"
+        ],
+        "eligibility_rules": {
+          "min_age": 18,
+          "max_age": 100,
+          "land_holding_required": true,
+          "max_annual_income": 600000,
+          "tax_filer_allowed": false
+        },
+        "required_documents": [
+          { "doc_type": "Aadhaar Card", "mandatory": true, "digilocker_fetchable": true, "purpose": "Aadhaar e-KYC validation" },
+          { "doc_type": "Land Record (7/12 Khasra Khatoni)", "mandatory": true, "digilocker_fetchable": true, "purpose": "Proof of agricultural land ownership" },
+          { "doc_type": "Bank Passbook", "mandatory": true, "digilocker_fetchable": false, "purpose": "Active Aadhaar-seeded bank account details" }
+        ],
+        "official_steps": [
+          { "step_number": 1, "title": "Farmer Aadhaar e-KYC", "action": "Validate farmer's identity and active mobile number against UIDAI database." },
+          { "step_number": 2, "title": "State Revenue Land Record Linkage", "action": "Match farmer name with state land records (Khasra/Khatauni/Jamabandi)." },
+          { "step_number": 3, "title": "Land Holding Area Verification", "action": "Record land parcel survey number, mutation date, and area in hectares." },
+          { "step_number": 4, "title": "Exclusion Criteria Screening", "action": "Verify applicant is not an income-tax payer, government pensioner, or constitutional post-holder." },
+          { "step_number": 5, "title": "NPCI Aadhaar Payment Bridge Mapping", "action": "Confirm bank account is linked to NPCI mapper for Direct Benefit Transfer." },
+          { "step_number": 6, "title": "District Revenue Officer Scrutiny", "action": "Submit record to Block/District Agriculture Officer verification queue." },
+          { "step_number": 7, "title": "Beneficiary ID Generation", "action": "Issue PM-KISAN Farmer Registration ID (PMK-AGR-YYYY-XXXXX) and activate installment schedule." }
+        ]
+      }
+    }
+  ]
+}

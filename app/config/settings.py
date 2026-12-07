@@ -31,7 +31,7 @@ class AppSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="", extra="ignore")
 
-    app_name: str = Field(default="citizen-ai-engine", alias="APP_NAME")
+    app_name: str = Field(default="sahayak-ai-engine", alias="APP_NAME")
     app_env: Literal["development", "staging", "production"] = Field(
         default="development", alias="APP_ENV"
     )
@@ -40,6 +40,8 @@ class AppSettings(BaseSettings):
         default="INFO", alias="LOG_LEVEL"
     )
     debug: bool = Field(default=False, alias="DEBUG")
+    secret_key: SecretStr = Field(default=SecretStr(""), alias="APP_SECRET_KEY")
+    jwt_secret: SecretStr = Field(default=SecretStr(""), alias="JWT_SECRET")
 
 
 # ── FastAPI Server ─────────────────────────────────────────────
@@ -200,6 +202,53 @@ class ObservabilitySettings(BaseSettings):
     sentry_dsn: str | None = Field(default=None, alias="SENTRY_DSN")
 
 
+# ── MongoDB ───────────────────────────────────────────────────
+
+
+class MongoSettings(BaseSettings):
+    """MongoDB connection settings for user information DB."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    uri: str = Field(default="mongodb://localhost:27017", alias="MONGODB_URI")
+    database_name: str = Field(
+        default="BE_Project_Sahayak_AI_User_Information_DB", alias="MONGODB_DB_NAME"
+    )
+    tls: bool = Field(default=False, alias="MONGODB_TLS")
+    server_selection_timeout_ms: int = Field(
+        default=3000, alias="MONGODB_SERVER_SELECTION_TIMEOUT_MS"
+    )
+
+
+class SetuSettings(BaseSettings):
+    """Setu DigiLocker Sandbox API settings."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    base_url: str = Field(default="https://dg-sandbox.setu.co", alias="SETU_BASE_URL")
+    client_id: str = Field(default="", alias="SETU_CLIENT_ID")
+    client_secret: str = Field(default="", alias="SETU_CLIENT_SECRET")
+    product_instance_id: str = Field(default="", alias="SETU_PRODUCT_INSTANCE_ID")
+
+    def get_headers(self) -> dict:
+        return {
+            "x-client-id": self.client_id,
+            "x-client-secret": self.client_secret,
+            "x-product-instance-id": self.product_instance_id,
+            "Content-Type": "application/json",
+        }
+
+
+class OllamaSettings(BaseSettings):
+    """Local Ollama AI model settings."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    base_url: str = Field(default="http://localhost:11434", alias="OLLAMA_BASE_URL")
+    default_model: str = Field(default="qwen3:8b", alias="OLLAMA_MODEL")
+
+
+
 # ── Root Settings ─────────────────────────────────────────────
 
 
@@ -225,6 +274,9 @@ class Settings(BaseSettings):
     server: ServerSettings = Field(default_factory=ServerSettings)
     gemini: GeminiSettings = Field(default_factory=GeminiSettings)
     ai: AISettings = Field(default_factory=AISettings)
+    mongo: MongoSettings = Field(default_factory=MongoSettings)
+    setu: SetuSettings = Field(default_factory=SetuSettings)
+    ollama: OllamaSettings = Field(default_factory=OllamaSettings)
     vector_store: VectorStoreSettings = Field(default_factory=VectorStoreSettings)
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     cache: CacheSettings = Field(default_factory=CacheSettings)

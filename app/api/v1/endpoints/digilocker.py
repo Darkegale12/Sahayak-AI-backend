@@ -1,93 +1,175 @@
 """
-Setu DigiLocker Sandbox Endpoints for Sahayak AI Engine.
+Sahayak AI Engine — DigiLocker Requester Endpoints.
+
+Layer:
+    Core → API → v1 → DigiLocker
 
 Endpoints:
-- POST /api/v1/digilocker/start         : Generates Setu consent URL
-- GET  /api/v1/digilocker/status/{id}   : Checks verification status
-- GET  /api/v1/digilocker/aadhaar/{id}  : Fetches verified Aadhaar details
-- GET  /api/v1/digilocker/document/{id}/{doc_id}: Downloads verified document XML/PDF
+    POST   /api/v1/digilocker/start                  Start DigiLocker consent session
+    GET    /api/v1/digilocker/status/{request_id}    Check consent status (ownership-checked)
+    GET    /api/v1/digilocker/documents/{request_id} Discover issued documents in session
+    GET    /api/v1/digilocker/aadhaar/{request_id}   Fetch Aadhaar into vault
+    POST   /api/v1/digilocker/fetch/{request_id}     Fetch any consented document into vault
+    POST   /api/v1/digilocker/revoke/{request_id}    Revoke DigiLocker consent
 """
 
-from typing import Any, Dict, Optional
-import httpx
-from fastapi import APIRouter, HTTPException, Query
-from loguru import logger
+from __future__ import annotations
 
-from app.config import get_settings
+from typing import Any
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from app.api.deps import (
+    get_current_citizen_id,
+    get_digilocker_adapter,
+    get_document_service,
+)
+from app.integrations.government.digilocker import DigiLockerAdapter
+from app.observability.logging import get_logger
+from app.schemas.documents import (
+    DigiLockerFetchRequest,
+    DigiLockerFetchResponse,
+    DigiLockerStartRequest,
+    DigiLockerStartResponse,
+    DigiLockerStatusResponse,
+    DocumentSource,
+    DocumentType,
+)
+from app.services.document_service import DocumentService, DocumentVaultError
+
+logger = get_logger(__name__)
 
 router = APIRouter(prefix="/digilocker", tags=["DigiLocker Integration"])
 
 
-async def _get_headers() -> Dict[str, str]:
-    settings = get_settings()
-    return settings.setu.get_headers()
+@router.post("/start", response_model=DigiLockerStartResponse, summary="Start DigiLocker Consent Session")
+async def start_digilocker_session(
+    payload: DigiLockerStartRequest | None = None,
+    redirect_url: str | None = Query(default=None),
+    citizen_id: str = Depends(get_current_citizen_id),
+    adapter: DigiLockerAdapter = Depends(get_digilocker_adapter),
+) -> DigiLockerStartResponse:
+    """Initiate a Setu/DigiLocker consent session (or clearly labeled mock when unconfigured)."""
+    req = payload or DigiLockerStartRequest(redirect_url=redirect_url)
+    effective_redirect = req.redirect_url or redirect_url
+    try:
+        res = await adapter.start_consent_session(
+            citizen_id=citizen_id,
+            redirect_url=effective_redirect,
+            scopes=req.scopes,
+            purpose=req.purpose,
+        )
+        return DigiLockerStartResponse(**res)
+    except httpx.HTTPStatusError as exc:
+        logger.error("digilocker_start_http_error", status_code=exc.response.status_code)
+        raise HTTPException(status_code=exc.response.status_code, detail="DigiLocker provider rejected request.") from exc
+    except httpx.RequestError as exc:
+        logger.error("digilocker_network_error", error=str(exc))
+        raise HTTPException(status_code=502, detail="Unable to reach DigiLocker provider.") from exc
 
 
-@router.post("/start", summary="Start DigiLocker Verification Session")
-async def start_digilocker_session(redirect_url: Optional[str] = None) -> Dict[str, Any]:
-    """Generates official Setu DigiLocker Sandbox consent URL."""
-    settings = get_settings()
-    base_url = settings.setu.base_url.rstrip("/")
-    endpoint = f"{base_url}/api/digilocker/"
-
-    cb_url = redirect_url or "http://localhost:8443/dashboard?digilocker=success"
-    headers = settings.setu.get_headers()
-
-    logger.info(f"🔑 [DigiLocker] Creating Setu request with callback: {cb_url}")
-
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        try:
-            res = await client.post(endpoint, json={"redirectUrl": cb_url}, headers=headers)
-            if not res.is_success:
-                logger.error(f"Setu error code={res.status_code} body={res.text}")
-                raise HTTPException(status_code=res.status_code, detail=res.text)
-            data = res.json()
-            logger.info(f"✅ [DigiLocker] Session created: ID={data.get('id')}")
-            return {
-                "success": True,
-                "id": data.get("id"),
-                "status": data.get("status"),
-                "url": data.get("url"),
-                "validUpto": data.get("validUpto"),
-            }
-        except httpx.RequestError as exc:
-            logger.error(f"Setu network error: {exc}")
-            raise HTTPException(status_code=502, detail="Unable to connect to Setu Sandbox API.")
+@router.get("/status/{request_id}", response_model=DigiLockerStatusResponse, summary="Get DigiLocker Consent Status")
+async def get_digilocker_status(
+    request_id: str,
+    citizen_id: str = Depends(get_current_citizen_id),
+    adapter: DigiLockerAdapter = Depends(get_digilocker_adapter),
+) -> DigiLockerStatusResponse:
+    """Check whether citizen completed DigiLocker consent (ownership-verified)."""
+    try:
+        res = await adapter.get_session_status(request_id=request_id, citizen_id=citizen_id)
+        return DigiLockerStatusResponse(**res)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=exc.response.status_code, detail="Invalid or expired DigiLocker request.") from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail="Unable to reach DigiLocker provider.") from exc
 
 
-@router.get("/status/{request_id}", summary="Get DigiLocker Consent Status")
-async def get_digilocker_status(request_id: str) -> Dict[str, Any]:
-    """Checks whether citizen completed DigiLocker consent."""
-    settings = get_settings()
-    base_url = settings.setu.base_url.rstrip("/")
-    endpoint = f"{base_url}/api/digilocker/{request_id}/status"
-    headers = settings.setu.get_headers()
-
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        try:
-            res = await client.get(endpoint, headers=headers)
-            if not res.is_success:
-                raise HTTPException(status_code=res.status_code, detail="Invalid request ID or expired.")
-            return res.json()
-        except httpx.RequestError as exc:
-            raise HTTPException(status_code=502, detail=f"Setu network error: {exc}")
+@router.get("/documents/{request_id}", summary="Discover Issued DigiLocker Documents")
+async def list_digilocker_documents(
+    request_id: str,
+    citizen_id: str = Depends(get_current_citizen_id),
+    adapter: DigiLockerAdapter = Depends(get_digilocker_adapter),
+) -> dict[str, Any]:
+    """List issued documents available in the citizen's consented DigiLocker session."""
+    try:
+        docs = await adapter.discover_documents(request_id=request_id, citizen_id=citizen_id)
+        return {"request_id": request_id, "mode": adapter.mode, "documents": docs}
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail="Unable to reach DigiLocker provider.") from exc
 
 
-@router.get("/aadhaar/{request_id}", summary="Fetch Verified Aadhaar from DigiLocker")
-async def get_digilocker_aadhaar(request_id: str) -> Dict[str, Any]:
-    """Fetches verified Aadhaar details after consent."""
-    settings = get_settings()
-    base_url = settings.setu.base_url.rstrip("/")
-    endpoint = f"{base_url}/api/digilocker/{request_id}/aadhaar"
-    headers = settings.setu.get_headers()
+@router.get("/aadhaar/{request_id}", response_model=DigiLockerFetchResponse, summary="Fetch Aadhaar from DigiLocker into Vault")
+async def get_digilocker_aadhaar(
+    request_id: str,
+    citizen_id: str = Depends(get_current_citizen_id),
+    service: DocumentService = Depends(get_document_service),
+) -> DigiLockerFetchResponse:
+    """Fetch Aadhaar data from DigiLocker (live or mock) and persist in vault with source='digilocker'."""
+    try:
+        meta, mode = await service.ingest_digilocker_document(
+            request_id=request_id,
+            citizen_id=citizen_id,
+            doc_type=DocumentType.AADHAAR,
+        )
+        return DigiLockerFetchResponse(
+            mode="live_setu" if mode == "live_setu" else "mock",
+            source=DocumentSource.DIGILOCKER,
+            is_authenticity_verified=meta.is_authenticity_verified,
+            document=meta,
+            message=(
+                "Verified Aadhaar fetched via live Setu DigiLocker."
+                if mode == "live_setu"
+                else "MOCK MODE: Simulated Aadhaar ingested (live credentials not configured)."
+            ),
+        )
+    except DocumentVaultError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        try:
-            res = await client.get(endpoint, headers=headers)
-            if not res.is_success:
-                raise HTTPException(status_code=res.status_code, detail="Failed to fetch Aadhaar data.")
-            data = res.json()
-            logger.info(f"📄 [DigiLocker] Aadhaar data retrieved for session {request_id}")
-            return data
-        except httpx.RequestError as exc:
-            raise HTTPException(status_code=502, detail=f"Setu network error: {exc}")
+
+@router.post("/fetch/{request_id}", response_model=DigiLockerFetchResponse, summary="Fetch Consented DigiLocker Document into Vault")
+async def fetch_digilocker_document(
+    request_id: str,
+    payload: DigiLockerFetchRequest,
+    citizen_id: str = Depends(get_current_citizen_id),
+    service: DocumentService = Depends(get_document_service),
+) -> DigiLockerFetchResponse:
+    """Fetch any consented issued document from DigiLocker into the citizen vault."""
+    try:
+        meta, mode = await service.ingest_digilocker_document(
+            request_id=request_id,
+            citizen_id=citizen_id,
+            doc_type=payload.doc_type,
+            doc_uri=payload.doc_uri,
+        )
+        return DigiLockerFetchResponse(
+            mode="live_setu" if mode == "live_setu" else "mock",
+            source=DocumentSource.DIGILOCKER,
+            is_authenticity_verified=meta.is_authenticity_verified,
+            document=meta,
+            message=(
+                f"Verified {payload.doc_type.value} fetched via live Setu DigiLocker."
+                if mode == "live_setu"
+                else f"MOCK MODE: Simulated {payload.doc_type.value} ingested (live credentials not configured)."
+            ),
+        )
+    except DocumentVaultError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.post("/revoke/{request_id}", summary="Revoke DigiLocker Consent")
+async def revoke_digilocker_consent(
+    request_id: str,
+    citizen_id: str = Depends(get_current_citizen_id),
+    adapter: DigiLockerAdapter = Depends(get_digilocker_adapter),
+) -> dict[str, Any]:
+    """Revoke DigiLocker consent for DPDP compliance."""
+    try:
+        updated = await adapter.revoke_consent(request_id=request_id, citizen_id=citizen_id)
+        return {"request_id": request_id, "status": updated.get("status", "revoked")}
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc

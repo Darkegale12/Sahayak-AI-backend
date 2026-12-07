@@ -10,3 +10,17 @@ python-multipart>=0.0.18
 httpx>=0.28.0
 structlog>=24.4.0
 loguru>=0.7.2
+orjson>=3.10.0
+
+# Auth & Cryptography
+PyJWT>=2.9.0
+cryptography>=43.0.0
+
+# Storage & Cache
+minio>=7.2.0
+redis>=5.2.0
+
+# OCR & Document Processing
+PyMuPDF>=1.25.0
+Pillow>=11.0.0
+opencv-python-headless>=4.10.0

@@ -22,7 +22,7 @@ from app.eligibility.schemas import (
     RecommendationRequest,
 )
 from app.observability.logging import get_logger
-from app.schemas.common import AgentContext
+from app.schemas.common import AgentContext, EligibilityVerdict
 from app.schemas.eligibility import (
     EligibilityRequest,
     EligibilityResponse,
@@ -61,10 +61,16 @@ class EligibilityService:
         raw_rules = res_data.get("rules_evaluated", [])
         rules = [EligibilityRule.model_validate(r) for r in raw_rules]
 
+        raw_verdict = res_data.get("verdict")
+        verdict = (
+            raw_verdict
+            if isinstance(raw_verdict, EligibilityVerdict)
+            else EligibilityVerdict(raw_verdict or EligibilityVerdict.INSUFFICIENT_INFORMATION)
+        )
         elig_result = EligibilityResult(
             scheme_id=res_data.get("scheme_id", request.scheme_id),
             scheme_name=res_data.get("scheme_name", f"Scheme {request.scheme_id}"),
-            verdict=res_data.get("verdict"),
+            verdict=verdict,
             rules_evaluated=rules,
             rules_passed=res_data.get("rules_passed", 0),
             rules_failed=res_data.get("rules_failed", 0),

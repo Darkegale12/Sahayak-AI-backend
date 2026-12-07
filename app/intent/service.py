@@ -282,10 +282,10 @@ class DiscoveryIntentService:
         if intent == IntentType.CHECK_ELIGIBILITY:
             return DownstreamHandoffAction(
                 target_module=module,
-                endpoint_hint=f"/api/v1/sahayak/evaluate/{user_id}" if readiness.user_found else "/api/v1/sahayak/schemes",
+                endpoint_hint="/api/v1/eligibility/recommend" if readiness.user_found else "/api/v1/sahayak/schemes",
                 http_method="POST" if readiness.user_found else "GET",
                 matched_scheme_id=primary_scheme_id,
-                payload_template={"user_id": user_id} if user_id else {},
+                payload_template={"user_id": user_id, "top_k": 3} if user_id else {},
                 requires_login=requires_login,
             )
 
@@ -301,7 +301,7 @@ class DiscoveryIntentService:
         if intent == IntentType.DOCUMENT_VAULT_QUERY:
             return DownstreamHandoffAction(
                 target_module=module,
-                endpoint_hint=f"/api/v1/sahayak/users/{user_id}" if readiness.user_found else "/api/v1/digilocker/start",
+                endpoint_hint="/api/v1/documents" if readiness.user_found else "/api/v1/digilocker/start",
                 http_method="GET" if readiness.user_found else "POST",
                 requires_login=requires_login,
             )

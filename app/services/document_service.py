@@ -642,6 +642,8 @@ class DocumentService:
             storage_deleted = await self._get_minio().delete_object(meta.storage.object_key)
 
         db_deleted = self._get_mongo().delete_citizen_document(document_id, citizen_id)
+        if db_deleted:
+            self._get_mongo().remove_document_from_profile(citizen_id, document_id)
         logger.info(
             "document_deleted",
             citizen_id=citizen_id,
@@ -741,6 +743,18 @@ class DocumentService:
             confirmed_at=now if is_verified else None,
         )
         self._get_mongo().upsert_citizen_document(meta.model_dump(mode="json"))
+        if is_verified and confirmed_map:
+            self._get_mongo().sync_confirmed_document_to_profile(
+                citizen_id,
+                {
+                    "doc_id": meta.document_id,
+                    "doc_type": meta.doc_type.value,
+                    "source": meta.source.value,
+                    "verified": True,
+                    "confirmed": True,
+                    "extracted_info": confirmed_map,
+                },
+            )
         return meta, mode
 
     def verify_document_status(self, document_id: str, citizen_id: str) -> dict[str, Any]:

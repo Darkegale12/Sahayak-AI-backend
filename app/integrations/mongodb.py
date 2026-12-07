@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from pymongo import MongoClient
+from pymongo.collection import Collection
+from pymongo.database import Database
 from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError
 
 from app.config import get_settings
@@ -565,20 +567,20 @@ class MongoDBManager:
         settings = get_settings()
         self.uri = uri or settings.mongo.uri
         self.db_name = db_name or settings.mongo.database_name
-        self.client: Optional[MongoClient] = None
-        self.db: Any = None
-        self.user_collection: Any = None
-        self.schemes_collection: Any = None
-        self.applications_collection: Any = None
-        self.documents_collection: Any = None
-        self.digilocker_consents_collection: Any = None
+        self.client: Optional[MongoClient[Dict[str, Any]]] = None
+        self.db: Optional[Database[Dict[str, Any]]] = None
+        self.user_collection: Optional[Collection[Dict[str, Any]]] = None
+        self.schemes_collection: Optional[Collection[Dict[str, Any]]] = None
+        self.applications_collection: Optional[Collection[Dict[str, Any]]] = None
+        self.documents_collection: Optional[Collection[Dict[str, Any]]] = None
+        self.digilocker_consents_collection: Optional[Collection[Dict[str, Any]]] = None
         self._in_memory_profiles: Dict[str, Dict[str, Any]] = {}
         self._in_memory_schemes: Dict[str, Dict[str, Any]] = {}
         self._in_memory_applications: Dict[str, Dict[str, Any]] = {}
         self._in_memory_documents: Dict[str, Dict[str, Any]] = {}
         self._in_memory_consents: Dict[str, Dict[str, Any]] = {}
         self._in_memory_recommendations: List[Dict[str, Any]] = []
-        self.recommendations_collection: Any = None
+        self.recommendations_collection: Optional[Collection[Dict[str, Any]]] = None
         self.using_mock = False
         self._connect()
 
@@ -707,7 +709,9 @@ class MongoDBManager:
 
     def save_application(self, application_data: Dict[str, Any]) -> Dict[str, Any]:
         """Save a new application submission."""
-        app_id = application_data.get("application_id")
+        app_id = str(application_data.get("application_id") or "")
+        if not app_id:
+            raise ValueError("application_data must include a non-empty 'application_id'.")
         application_data["updated_at"] = datetime.now(timezone.utc).isoformat()
 
         if not self.using_mock and self.applications_collection is not None:
@@ -854,18 +858,41 @@ class MongoDBManager:
     def sync_confirmed_document_to_profile(
         self, citizen_id: str, doc_summary: Dict[str, Any]
     ) -> None:
-        """Attach/update confirmed document summary inside user_profiles if profile exists."""
+        """Attach/update confirmed document summary inside user_profiles and bump profile_version."""
         profile = self.get_user_profile(citizen_id)
         if not profile:
             return
         updated_profile = dict(profile)
         docs = [d for d in updated_profile.get("documents", []) if d.get("doc_id") != doc_summary.get("doc_id")]
         docs.append(doc_summary)
+        new_version = int(updated_profile.get("profile_version", 1) or 1) + 1
         updated_profile["documents"] = docs
+        updated_profile["profile_version"] = new_version
         if not self.using_mock and self.user_collection is not None:
             self.user_collection.update_one(
                 {"user_id": citizen_id},
-                {"$set": {"documents": docs}},
+                {"$set": {"documents": docs, "profile_version": new_version}},
+            )
+        else:
+            self._in_memory_profiles[citizen_id] = updated_profile
+
+    def remove_document_from_profile(self, citizen_id: str, doc_id: str) -> None:
+        """Remove a deleted document summary from user_profiles and bump profile_version."""
+        profile = self.get_user_profile(citizen_id)
+        if not profile:
+            return
+        updated_profile = dict(profile)
+        existing_docs = updated_profile.get("documents", [])
+        docs = [d for d in existing_docs if d.get("doc_id") != doc_id]
+        if len(docs) == len(existing_docs):
+            return
+        new_version = int(updated_profile.get("profile_version", 1) or 1) + 1
+        updated_profile["documents"] = docs
+        updated_profile["profile_version"] = new_version
+        if not self.using_mock and self.user_collection is not None:
+            self.user_collection.update_one(
+                {"user_id": citizen_id},
+                {"$set": {"documents": docs, "profile_version": new_version}},
             )
         else:
             self._in_memory_profiles[citizen_id] = updated_profile

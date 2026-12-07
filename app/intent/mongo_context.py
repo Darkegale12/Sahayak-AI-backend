@@ -173,6 +173,15 @@ class IntentMongoContextStore:
             if isinstance(d, dict) and d.get("doc_type") and d.get("verified", True)
         ]
 
+        # Also merge confirmed/verified documents from the dedicated Document Vault (`citizen_documents`)
+        if hasattr(self._mongo, "list_citizen_documents"):
+            for vdoc in self._mongo.list_citizen_documents(user_id):
+                vstatus = str(vdoc.get("status", "")).lower()
+                if vstatus in ("confirmed", "verified") or vdoc.get("confirmed_fields"):
+                    vtype = str(vdoc.get("doc_type", "")).replace("_", " ").strip()
+                    if vtype and not any(vtype.lower() == existing.lower() for existing in verified_doc_types):
+                        verified_doc_types.append(vtype)
+
         all_apps = self._mongo.get_user_applications(user_id)
         terminal_statuses = {"APPROVED", "REJECTED", "COMPLETED", "CANCELLED"}
         pending_apps = []

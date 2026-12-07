@@ -158,13 +158,11 @@ class InMemoryCollection:
             modified_count = 1
 
         class _UpdateResult:
-            matched_count_val = matched_count
-            modified_count_val = modified_count
+            def __init__(self, matched: int, modified: int) -> None:
+                self.matched_count = matched
+                self.modified_count = modified
 
-        res = _UpdateResult()
-        res.matched_count = matched_count
-        res.modified_count = modified_count
-        return res
+        return _UpdateResult(matched_count, modified_count)
 
     def delete_one(self, query: dict[str, Any]) -> Any:
         deleted = 0

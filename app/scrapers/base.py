@@ -213,4 +213,7 @@ class BaseScholarshipScraper(ABC):
 
     @staticmethod
     def soup(html: str) -> BeautifulSoup:
-        return BeautifulSoup(html, "lxml")
+        try:
+            return BeautifulSoup(html, "lxml")
+        except Exception:
+            return BeautifulSoup(html, "html.parser")

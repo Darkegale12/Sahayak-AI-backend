@@ -74,7 +74,8 @@
 
 ## 5. Related Documents
 
-- [features.md](features.md): the full feature catalogue (F1–F19) and delivery order.
+- [unified-system-guide.md](unified-system-guide.md): how all 4 merged modules align, `.env` reference, expansion guide, and feature-by-feature test commands.
+- [features.md](features.md): the full feature catalogue and delivery order.
 - [database/README.md](database/README.md): data store overview, PostgreSQL decision, and feature → store map.
 - [database/mongodb/README.md](database/mongodb/README.md): all 14 collections, relationships and conventions.
 - [database/redis/README.md](database/redis/README.md) · [object-storage](database/object-storage/README.md) · [supabase](database/supabase/README.md) · [vector](database/vector/README.md) · [postgres](database/postgres/README.md)

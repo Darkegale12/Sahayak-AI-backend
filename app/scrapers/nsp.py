@@ -17,11 +17,11 @@ class NSPScraper(BaseScholarshipScraper):
         doc = self.soup(html)
         title = doc.title.string.strip() if doc.title and doc.title.string else ""
         headings = [h.get_text(strip=True) for h in doc.find_all(["h1", "h2", "h3"]) if h.get_text(strip=True)]
-        pdf_links = [
-            a["href"]
-            for a in doc.find_all("a", href=True)
-            if a["href"].lower().endswith(".pdf")
-        ]
+        pdf_links: list[str] = []
+        for a in doc.find_all("a", href=True):
+            href = a.get("href")
+            if isinstance(href, str) and href.lower().endswith(".pdf"):
+                pdf_links.append(href)
         incomplete = not bool(title and (headings or pdf_links))
         return {
             "source_code": self.source_code,

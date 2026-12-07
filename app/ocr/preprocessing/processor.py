@@ -12,6 +12,7 @@ Responsibility:
 
 from __future__ import annotations
 
+import asyncio
 from io import BytesIO
 
 from app.observability.logging import get_logger
@@ -28,7 +29,11 @@ class DocumentPreprocessor:
         return processed
 
     async def preprocess_image_with_report(self, image_bytes: bytes) -> tuple[bytes, list[str]]:
-        """Preprocess image and return (enhanced_png_bytes, quality_issues)."""
+        """Offload CPU-heavy Pillow/OpenCV preprocessing to a worker thread."""
+        return await asyncio.to_thread(self._preprocess_image_sync, image_bytes)
+
+    def _preprocess_image_sync(self, image_bytes: bytes) -> tuple[bytes, list[str]]:
+        """Preprocess image synchronously and return (enhanced_png_bytes, quality_issues)."""
         logger.info("preprocessing_image", byte_length=len(image_bytes))
         quality_issues: list[str] = []
 
@@ -36,7 +41,8 @@ class DocumentPreprocessor:
             from PIL import Image, ImageOps
 
             with Image.open(BytesIO(image_bytes)) as opened_img:
-                img: Image.Image = ImageOps.exif_transpose(opened_img).convert("RGB")
+                transposed = ImageOps.exif_transpose(opened_img)
+                img: Image.Image = (transposed or opened_img).convert("RGB")
                 width, height = img.size
 
                 if width < 400 or height < 300:

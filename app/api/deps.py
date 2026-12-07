@@ -23,7 +23,8 @@ from app.agents.document.tools import DocumentVaultTools
 from app.agents.eligibility.agent import EligibilityAgent
 from app.agents.orchestrator.agent import MasterOrchestratorAgent
 from app.agents.scheme.agent import SchemeRecommendationAgent
-from app.config import get_settings
+from app.config import get_settings, Settings
+from app.eligibility.engine import DeterministicEligibilityEngine
 from app.integrations.government.digilocker import DigiLockerAdapter
 from app.integrations.minio.client import MinIOClient
 from app.integrations.mongodb import MongoDBManager, get_mongo_manager
@@ -171,10 +172,16 @@ def get_document_tools() -> DocumentVaultTools:
 
 
 @lru_cache
+def get_eligibility_engine() -> DeterministicEligibilityEngine:
+    """Dependency provider for DeterministicEligibilityEngine."""
+    return DeterministicEligibilityEngine()
+
+
+@lru_cache
 def get_eligibility_service() -> EligibilityService:
     """Dependency provider for EligibilityService."""
     agent = EligibilityAgent()
-    return EligibilityService(agent)
+    return EligibilityService(agent, recommendation_engine=get_eligibility_engine())
 
 
 async def get_current_citizen_id(

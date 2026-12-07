@@ -41,6 +41,8 @@ class AppSettings(BaseSettings):
         default="INFO", alias="LOG_LEVEL"
     )
     debug: bool = Field(default=False, alias="DEBUG")
+    secret_key: SecretStr = Field(default=SecretStr(""), alias="APP_SECRET_KEY")
+    jwt_secret: SecretStr = Field(default=SecretStr(""), alias="JWT_SECRET")
 
 
 # ── FastAPI Server ─────────────────────────────────────────────
@@ -258,6 +260,10 @@ class MongoSettings(BaseSettings):
     uri: str = Field(default="mongodb://localhost:27017", alias="MONGODB_URI")
     database_name: str = Field(
         default="BE_Project_Sahayak_AI_User_Information_DB", alias="MONGODB_DB_NAME"
+    )
+    tls: bool = Field(default=False, alias="MONGODB_TLS")
+    server_selection_timeout_ms: int = Field(
+        default=3000, alias="MONGODB_SERVER_SELECTION_TIMEOUT_MS"
     )
 
 

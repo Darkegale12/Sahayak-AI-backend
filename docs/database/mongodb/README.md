@@ -21,6 +21,17 @@
 | `chat_sessions` | [chat_sessions.md](chat_sessions.md) | Assistant conversations |
 | `portal_adapters` | [portal_adapters.md](portal_adapters.md) | Health/config of portal integrations |
 
+## Implemented Scholarship & Normalized Architecture (`app/db/`, `Sahayak-Ai`)
+
+| Domain | Collections | Doc |
+| :--- | :--- | :--- |
+| User Identity | `users` | [users.md](users.md) |
+| Student / Citizen Profile | `student_profiles` | [student_profiles.md](student_profiles.md) |
+| Academic History | `education_records` | [education_records.md](education_records.md) |
+| Document Metadata | `student_documents` | [student_documents.md](student_documents.md) |
+| Scholarship Catalog & Fields | `scholarship_sources`, `scholarship_schemes`, `scheme_versions`, `field_definitions`, `scheme_field_requirements` | [scholarship_catalog.md](scholarship_catalog.md) |
+| Applications, Whisper/NLP & Scraping | `applications`, `application_status_history`, `sessions`, `session_messages`, `extraction_logs`, `scraping_runs`, `source_snapshots`, `fallback_events` | [applications_sessions_scraping.md](applications_sessions_scraping.md) |
+
 ## Relationships
 
 ```mermaid

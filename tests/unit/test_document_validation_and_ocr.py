@@ -5,9 +5,10 @@ from __future__ import annotations
 from io import BytesIO
 from typing import Any
 
-import fitz
 import pytest
 from PIL import Image
+
+fitz = pytest.importorskip("fitz")
 
 from app.agents.document.agent import DocumentIntelligenceAgent
 from app.integrations.minio.client import MinIOClient

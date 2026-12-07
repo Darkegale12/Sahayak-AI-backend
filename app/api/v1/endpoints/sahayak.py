@@ -49,11 +49,27 @@ class SubmitApplicationRequest(BaseModel):
 
 # ── Database Seeding & User Endpoints ───────────────────────────
 
-@router.post("/seed", summary="Seed MongoDB with 3 Test Citizen Profiles & 4 Declarative Schemes")
-def seed_database() -> Dict[str, Any]:
-    """Seeds test citizen profiles (Male Farmer, Female Artisan, Teenage Student) and schemes into MongoDB."""
+@router.post("/seed", summary="Seed MongoDB with Test Citizen Profiles, Declarative Schemes & Synced Scholarships")
+def seed_database(include_scholarships: bool = True) -> Dict[str, Any]:
+    """Seeds test citizen profiles, 4 base schemes, and optionally syncs Feature 4 scholarships into MongoDB."""
     mongo = get_mongo_manager()
-    return mongo.seed_database()
+    result = mongo.seed_database()
+    if include_scholarships:
+        try:
+            from app.db.connection import MongoDatabaseConnection
+            from app.db.seed_scholarships import (
+                seed_scholarships_and_fields,
+                sync_scholarships_to_declarative_schemes,
+            )
+
+            conn = MongoDatabaseConnection(allow_in_memory_fallback=True)
+            seed_scholarships_and_fields(conn)
+            synced_ids = sync_scholarships_to_declarative_schemes(conn, mongo)
+            result["synced_scholarship_scheme_ids"] = synced_ids
+        except Exception as exc:
+            logger.warning(f"Scholarship DB sync skipped during seed: {exc}")
+            result["synced_scholarship_scheme_ids"] = []
+    return result
 
 
 @router.get("/users", summary="List All Test Users in MongoDB")
@@ -109,21 +125,28 @@ def recommend_citizen_schemes(
 
 
 @router.post("/evaluate/{user_id}", summary="Evaluate User Eligibility via 2-Agent Pipeline")
-def evaluate_user_eligibility(user_id: str) -> Dict[str, Any]:
+def evaluate_user_eligibility(
+    user_id: str,
+    engine: DeterministicEligibilityEngine = Depends(get_eligibility_engine),
+) -> Dict[str, Any]:
     """Triggers DocumentProfileAgent -> SchemeEligibilityAgent handoff pipeline."""
     mongo = get_mongo_manager()
     profile = mongo.get_user_profile(user_id)
     if not profile:
         raise HTTPException(status_code=404, detail=f"User '{user_id}' not found in MongoDB.")
 
-    eval_result = run_sahayak_two_agent_pipeline(profile)
+    eval_result = run_sahayak_two_agent_pipeline(profile, engine=engine)
     return eval_result.model_dump()
 
 
 @router.post("/eligibility/reason/{user_id}", summary="Run Step-by-Step AI Reasoning with Qwen 3:8B")
 def reason_user_eligibility(user_id: str) -> Dict[str, Any]:
-    """Runs local Qwen 3:8B (Ollama) self-reasoning with chain-of-thought proofs and benefits breakdown."""
+    """Runs deterministic rule evaluation + local Qwen 3:8B (Ollama) chain-of-thought proofs."""
     from app.agents.sahayak_agents import DocumentProfileAgent, SchemeEligibilityAgent
+    from app.eligibility.fact_normalizer import normalize_citizen_facts
+    from app.eligibility.rule_engine import DeterministicRuleEvaluator
+    from app.eligibility.schemas import EligibilityVerdict
+
     mongo = get_mongo_manager()
     profile = mongo.get_user_profile(user_id)
     if not profile:
@@ -132,10 +155,13 @@ def reason_user_eligibility(user_id: str) -> Dict[str, Any]:
     agent1 = DocumentProfileAgent()
     agent2 = SchemeEligibilityAgent()
     context = agent1.process_citizen_data(profile)
+    facts = normalize_citizen_facts(raw_profile=profile)
+    evaluator = DeterministicRuleEvaluator()
     schemes = mongo.get_all_schemes()
 
     results = []
     for s in schemes:
+        ev = evaluator.evaluate_scheme(s, facts)
         qwen_res = agent2.reason_with_qwen(context, s)
         results.append({
             "scheme_id": s.get("scheme_id"),
@@ -147,7 +173,10 @@ def reason_user_eligibility(user_id: str) -> Dict[str, Any]:
             "official_steps": s.get("official_steps", []),
             "reasoning_proof": qwen_res.get("reasoning", ""),
             "model_engine": qwen_res.get("model", "qwen3:8b"),
-            "is_eligible": True,
+            "verdict": ev.verdict.value,
+            "match_score": ev.match_score,
+            "is_eligible": ev.verdict == EligibilityVerdict.LIKELY_ELIGIBLE,
+            "failed_rules": [f.reason for f in ev.failed_rules],
         })
 
     logger.info(f"🧠 [Eligibility Reasoning Engine] Evaluated {len(results)} target schemas with Qwen 3:8B for user '{user_id}'")

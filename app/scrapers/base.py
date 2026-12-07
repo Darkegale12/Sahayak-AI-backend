@@ -11,7 +11,7 @@ from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
 import httpx
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 from app.db.connection import MongoDatabaseConnection
 from app.db.models.base import utc_now
@@ -117,7 +117,17 @@ class BaseScholarshipScraper(ABC):
     @staticmethod
     def _contains_auth_or_captcha_gate(html: str) -> bool:
         lower = html.lower()
-        return "g-recaptcha" in lower or "h-captcha" in lower or "captcha" in lower and "login" in lower
+        if "g-recaptcha" in lower or "h-captcha" in lower or "cf-turnstile" in lower:
+            return True
+        doc = BaseScholarshipScraper.soup(html)
+        for form in doc.find_all("form"):
+            if not isinstance(form, Tag):
+                continue
+            has_password = form.find("input", attrs={"type": "password"}) is not None
+            form_html = str(form).lower()
+            if has_password and "captcha" in form_html:
+                return True
+        return False
 
     @abstractmethod
     def parse_public_scheme_info(self, html: str, url: str) -> dict[str, Any]:

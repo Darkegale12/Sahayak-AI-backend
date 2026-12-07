@@ -171,8 +171,9 @@ class MainOrchestratorAgentRunner:
         ):
             if event.content and event.content.parts:
                 for part in event.content.parts:
-                    if getattr(part, "text", None):
-                        final_text = part.text
+                    part_text = getattr(part, "text", None)
+                    if isinstance(part_text, str) and part_text:
+                        final_text = part_text
         return final_text.strip()
 
     def execute(
@@ -197,15 +198,22 @@ class MainOrchestratorAgentRunner:
 
         if self.is_adk_ready:
             try:
+                async def _bounded_adk() -> str:
+                    return await asyncio.wait_for(
+                        self._run_adk_async(scheme_id, citizen_name, user_query),
+                        timeout=10.0,
+                    )
+
                 # Run async ADK runner safely even if called from inside FastAPI's event loop
                 try:
                     asyncio.get_running_loop()
-                    with ThreadPoolExecutor(max_workers=1) as pool:
-                        adk_summary = pool.submit(
-                            lambda: asyncio.run(self._run_adk_async(scheme_id, citizen_name, user_query))
-                        ).result(timeout=20)
+                    pool = ThreadPoolExecutor(max_workers=1)
+                    try:
+                        adk_summary = pool.submit(lambda: asyncio.run(_bounded_adk())).result(timeout=12)
+                    finally:
+                        pool.shutdown(wait=False, cancel_futures=True)
                 except RuntimeError:
-                    adk_summary = asyncio.run(self._run_adk_async(scheme_id, citizen_name, user_query))
+                    adk_summary = asyncio.run(_bounded_adk())
 
                 if adk_summary:
                     runtime_used = f"google_adk:{self._model_name}"

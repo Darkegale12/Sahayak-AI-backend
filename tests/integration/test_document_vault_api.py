@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-import fitz
 import jwt
+import pytest
 from fastapi.testclient import TestClient
+
+fitz = pytest.importorskip("fitz")
 
 from app.api.deps import get_document_service
 from app.config import get_settings

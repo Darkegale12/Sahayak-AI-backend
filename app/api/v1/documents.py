@@ -24,6 +24,7 @@ from typing import Any, NoReturn
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 
 from app.api.deps import get_current_citizen_id, get_document_service
+from app.config import get_settings
 from app.schemas.documents import (
     ConfirmedCitizenDetailsResponse,
     DocumentConfirmRequest,
@@ -45,13 +46,25 @@ def _raise_http(exc: DocumentVaultError) -> NoReturn:
     raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
+async def _read_bounded_upload(file: UploadFile) -> bytes:
+    """Read upload bytes up to max_upload_size_bytes + 1 to prevent memory exhaustion."""
+    max_bytes = get_settings().document_vault.max_upload_size_bytes
+    content = await file.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Uploaded file exceeds maximum allowed size of {max_bytes // (1024 * 1024)} MB.",
+        )
+    return content
+
+
 @documents_router.post("/analyze")
 async def analyze_document(
     file: UploadFile = File(...),
     service: DocumentService = Depends(get_document_service),
 ) -> dict[str, Any]:
     """Upload citizen document (PDF/JPEG/PNG) for stateless OCR preview."""
-    content = await file.read()
+    content = await _read_bounded_upload(file)
     filename = file.filename or "uploaded_doc.pdf"
     content_type = file.content_type or "application/pdf"
     try:
@@ -70,7 +83,7 @@ async def upload_document(
     service: DocumentService = Depends(get_document_service),
 ) -> DocumentUploadResponse:
     """Validate, deduplicate/reuse, store in MinIO, and run OCR on a citizen document."""
-    content = await file.read()
+    content = await _read_bounded_upload(file)
     filename = file.filename or "uploaded_doc.pdf"
     content_type = file.content_type or "application/octet-stream"
     try:

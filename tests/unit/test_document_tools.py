@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import base64
 
-import fitz
 import pytest
+
+fitz = pytest.importorskip("fitz")
 
 from app.agents.document.agent import DocumentIntelligenceAgent
 from app.agents.document.tools import MCP_TOOL_DEFINITIONS, DocumentVaultTools

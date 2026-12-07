@@ -17,6 +17,7 @@ from typing import AsyncGenerator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.health import health_router
 from app.api.v1.router import api_v1_router
 from app.config import get_settings
 from app.observability.logging import get_logger, setup_logging
@@ -61,16 +62,19 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Configure CORS
+    # Configure CORS (avoid wildcard + credentials=True browser spec violation)
+    cors_origins = settings.app.cors_origin_list
+    allow_credentials = "*" not in cors_origins
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
+        allow_origins=cors_origins,
+        allow_credentials=allow_credentials,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
-    # Mount API Routers
+    # Mount API Routers (plus root-level /health, /liveness, /readiness probes)
+    app.include_router(health_router)
     app.include_router(api_v1_router)
 
     # Root health shortcut

@@ -99,6 +99,8 @@ async def list_digilocker_documents(
         return {"request_id": request_id, "mode": adapter.mode, "documents": docs}
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=exc.response.status_code, detail="DigiLocker provider rejected document listing.") from exc
     except httpx.RequestError as exc:
         raise HTTPException(status_code=502, detail="Unable to reach DigiLocker provider.") from exc
 
@@ -129,6 +131,10 @@ async def get_digilocker_aadhaar(
         )
     except DocumentVaultError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=exc.response.status_code, detail="DigiLocker provider rejected document fetch.") from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail="Unable to reach DigiLocker provider.") from exc
 
 
 @router.post("/fetch/{request_id}", response_model=DigiLockerFetchResponse, summary="Fetch Consented DigiLocker Document into Vault")
@@ -159,6 +165,10 @@ async def fetch_digilocker_document(
         )
     except DocumentVaultError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=exc.response.status_code, detail="DigiLocker provider rejected document fetch.") from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail="Unable to reach DigiLocker provider.") from exc
 
 
 @router.post("/revoke/{request_id}", summary="Revoke DigiLocker Consent")

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from bs4 import Tag
+
 from app.scrapers.base import BaseScholarshipScraper
 
 
@@ -19,6 +21,8 @@ class AICTEScraper(BaseScholarshipScraper):
         headings = [h.get_text(strip=True) for h in doc.find_all(["h1", "h2", "h3"]) if h.get_text(strip=True)]
         pdf_links: list[str] = []
         for a in doc.find_all("a", href=True):
+            if not isinstance(a, Tag):
+                continue
             href = a.get("href")
             if isinstance(href, str) and href.lower().endswith(".pdf"):
                 pdf_links.append(href)

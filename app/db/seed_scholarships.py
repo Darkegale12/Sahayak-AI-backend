@@ -552,3 +552,86 @@ def seed_synthetic_sample_data(conn: MongoDatabaseConnection) -> dict[str, Any]:
         col: conn.collection(col).count_documents({})
         for col in sorted(conn.db.list_collection_names())
     }
+
+
+def sync_scholarships_to_declarative_schemes(
+    conn: MongoDatabaseConnection,
+    mongo: Any,
+) -> list[str]:
+    """Bridge verified `scholarship_schemes` + `scheme_versions` into `MongoDBManager.schemes`."""
+    annual_value_defaults: dict[str, int] = {
+        "MAHADBT_RCSM_EBC": 40000,
+        "AICTE_PRAGATI_DEGREE": 50000,
+        "AICTE_SAKSHAM_DEGREE": 50000,
+    }
+
+    synced_ids: list[str] = []
+    for sch in conn.collection("scholarship_schemes").find({}):
+        code = str(sch.get("scheme_code") or "").strip()
+        if not code:
+            continue
+        scheme_id = code.lower().replace("_", "-")
+        version = conn.collection("scheme_versions").find_one({"scheme_id": str(sch.get("_id"))})
+        v_rules = (version or {}).get("eligibility_rules") or {}
+
+        flat_rules: dict[str, Any] = {"is_student": True}
+        if v_rules.get("max_annual_family_income") is not None:
+            flat_rules["max_family_income"] = v_rules["max_annual_family_income"]
+        if v_rules.get("allowed_categories"):
+            flat_rules["allowed_categories"] = list(v_rules["allowed_categories"])
+        if v_rules.get("domicile_state"):
+            flat_rules["allowed_states"] = [str(v_rules["domicile_state"])]
+        if v_rules.get("gender"):
+            flat_rules["gender"] = str(v_rules["gender"])
+
+        req_docs = [
+            {
+                "doc_type": d.get("doc_type", "Document"),
+                "mandatory": bool(d.get("mandatory", True)),
+            }
+            for d in ((version or {}).get("required_documents") or [])
+            if isinstance(d, dict)
+        ]
+
+        benefit_summary = str(sch.get("benefit_summary") or "Government Scholarship Benefit")
+        est_value = annual_value_defaults.get(code, 25000)
+
+        declarative_doc: dict[str, Any] = {
+            "scheme_id": scheme_id,
+            "name": str(sch.get("short_name") or sch.get("name") or scheme_id),
+            "full_name": str(sch.get("name") or scheme_id),
+            "category": str(sch.get("category") or "Education"),
+            "department": "State / Central Scholarship Authority",
+            "state": str(sch.get("state") or "All India"),
+            "status": "active",
+            "benefit": {
+                "estimated_annual_value_inr": est_value,
+                "summary": benefit_summary,
+            },
+            "benefits": [benefit_summary],
+            "eligibility_rules": flat_rules,
+            "required_documents": req_docs,
+            "official_steps": [
+                "Verify student profile and confirmed documents in Sahayak Vault",
+                "Apply via official portal (MahaDBT / NSP) with Aadhaar-seeded bank account",
+                "Complete institute-level verification before scholarship disbursement",
+            ],
+            "provenance": {
+                "source_url": str((version or {}).get("source_url") or ""),
+                "source_system": "scholarship_db_sync",
+                "scheme_code": code,
+                "needs_review": False,
+            },
+        }
+
+        if not mongo.using_mock and mongo.schemes_collection is not None:
+            mongo.schemes_collection.update_one(
+                {"scheme_id": scheme_id},
+                {"$set": declarative_doc},
+                upsert=True,
+            )
+        else:
+            mongo._in_memory_schemes[scheme_id] = declarative_doc
+        synced_ids.append(scheme_id)
+
+    return synced_ids

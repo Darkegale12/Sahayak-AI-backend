@@ -10,7 +10,13 @@ from app.schemas.documents import DocumentType
 
 
 @pytest.mark.asyncio
-async def test_mock_digilocker_session_discover_fetch_and_revoke():
+async def test_mock_digilocker_session_discover_fetch_and_revoke(monkeypatch: pytest.MonkeyPatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings().setu, "client_id", "")
+    monkeypatch.setattr(get_settings().setu, "client_secret", "")
+    monkeypatch.setattr(get_settings().setu, "product_instance_id", "")
+
     mongo = MongoDBManager(uri="mongodb://127.0.0.1:29999", db_name="test_sahayak_dl")
     adapter = DigiLockerAdapter(mongo=mongo)
 

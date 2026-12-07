@@ -78,9 +78,9 @@ class InMemoryCollection:
         self, keys: str | list[tuple[str, int]], unique: bool = False, **kwargs: Any
     ) -> str:
         if isinstance(keys, str):
-            key_tuple = (keys,)
+            key_tuple: tuple[str, ...] = (keys,)
         else:
-            key_tuple = tuple(k for k, _ in keys)
+            key_tuple = tuple(str(k) for k, _ in keys)
         if unique and key_tuple not in self._unique_indexes:
             self._unique_indexes.append(key_tuple)
         return "_".join(key_tuple)
@@ -286,12 +286,33 @@ class MongoDatabaseConnection:
             [("scheme_version_id", ASCENDING), ("field_definition_id", ASCENDING)], unique=True
         )
 
-        # Application domain
-        self.db["applications"].create_index("application_code", unique=True)
-        self.db["applications"].create_index(
-            [("student_id", ASCENDING), ("scheme_id", ASCENDING), ("academic_year", ASCENDING)],
-            unique=True,
-        )
+        # Application domain (partialFilterExpression so Sahayak applications without
+        # student_id/academic_year/application_code coexist cleanly in the same DB)
+        for idx_spec, idx_kwargs in [
+            (
+                "application_code",
+                {
+                    "name": "application_code_partial_unique",
+                    "unique": True,
+                    "partialFilterExpression": {"application_code": {"$type": "string"}},
+                },
+            ),
+            (
+                [("student_id", ASCENDING), ("scheme_id", ASCENDING), ("academic_year", ASCENDING)],
+                {
+                    "name": "student_scheme_year_partial_unique",
+                    "unique": True,
+                    "partialFilterExpression": {
+                        "student_id": {"$type": "string"},
+                        "academic_year": {"$type": "string"},
+                    },
+                },
+            ),
+        ]:
+            try:
+                self.db["applications"].create_index(idx_spec, **idx_kwargs)
+            except Exception as exc:
+                logger.warning("Skipping conflicting applications index %s: %s", idx_kwargs.get("name"), exc)
         self.db["application_status_history"].create_index(
             [("application_id", ASCENDING), ("changed_at", DESCENDING)]
         )
@@ -376,9 +397,19 @@ class MongoDatabaseConnection:
             "applications": {
                 "$jsonSchema": {
                     "bsonType": "object",
-                    "required": ["application_code", "user_id", "student_id", "scheme_id", "scheme_version_id", "academic_year", "status"],
+                    "required": ["user_id", "scheme_id", "status"],
+                    "anyOf": [
+                        {
+                            "required": ["application_code", "student_id", "scheme_version_id", "academic_year"],
+                        },
+                        {
+                            "required": ["application_id", "reference_number"],
+                        },
+                    ],
                     "properties": {
                         "application_code": {"bsonType": "string"},
+                        "application_id": {"bsonType": "string"},
+                        "reference_number": {"bsonType": "string"},
                         "academic_year": {"bsonType": "string"},
                         "status": {"bsonType": "string"},
                     },

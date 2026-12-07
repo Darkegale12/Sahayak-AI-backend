@@ -70,12 +70,14 @@ class DeterministicEligibilityEngine:
             or request.bypass_cache
         )
 
-        # Cache lookup keyed on (user_id, profile_version) when no inline overrides exist
+        # Cache lookup keyed on (user_id, profile_version, language, include_partial_matches)
         if request.user_id and raw_profile is not None and not has_inline_override:
             prof_ver = int(raw_profile.get("profile_version", 1) or 1)
             cached_doc = self._mongo.get_latest_recommendation(
                 user_id=request.user_id,
                 profile_version=prof_ver,
+                preferred_language=request.preferred_language,
+                include_partial_matches=request.include_partial_matches,
             )
             if cached_doc:
                 report = RecommendationReportCard.model_validate(cached_doc)
@@ -192,7 +194,10 @@ class DeterministicEligibilityEngine:
 
         # Persist report card when user_id exists and no custom inline override alters stored facts
         if request.user_id and not request.citizen_data and not request.documents:
-            self._mongo.save_recommendation(report.model_dump(mode="json"))
+            cache_payload = report.model_dump(mode="json")
+            cache_payload["preferred_language"] = request.preferred_language
+            cache_payload["include_partial_matches"] = request.include_partial_matches
+            self._mongo.save_recommendation(cache_payload)
 
         logger.info(
             "eligibility_recommendations_generated",

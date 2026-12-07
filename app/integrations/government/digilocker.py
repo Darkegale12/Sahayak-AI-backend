@@ -84,35 +84,78 @@ class DigiLockerAdapter(GovernmentDocumentProvider):
     def mode(self) -> str:
         return "live_setu" if self.is_live_configured else "mock"
 
+    def _prune_expired_memory_sessions(self, now: datetime | None = None) -> None:
+        """Evict expired in-memory sessions to prevent unbounded memory growth."""
+        current = now or datetime.now(timezone.utc)
+        expired_keys: list[str] = []
+        for req_id, entry in self._memory_sessions.items():
+            exp_raw = entry.get("expires_at")
+            if isinstance(exp_raw, str):
+                try:
+                    if datetime.fromisoformat(exp_raw) <= current:
+                        expired_keys.append(req_id)
+                except ValueError:
+                    expired_keys.append(req_id)
+        for req_id in expired_keys:
+            self._memory_sessions.pop(req_id, None)
+
+    @staticmethod
+    def _is_not_expired(expires_at_raw: Any) -> bool:
+        if not expires_at_raw or not isinstance(expires_at_raw, str):
+            return True
+        try:
+            exp = datetime.fromisoformat(expires_at_raw.replace("Z", "+00:00"))
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            return exp > datetime.now(timezone.utc)
+        except ValueError:
+            return True
+
     async def _bind_session(self, request_id: str, citizen_id: str, ttl_seconds: int) -> None:
+        now = datetime.now(timezone.utc)
+        expires_at = now + timedelta(seconds=ttl_seconds)
         payload = {
             "citizen_id": citizen_id,
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": now.isoformat(),
+            "expires_at": expires_at.isoformat(),
             "mode": self.mode,
         }
-        self._memory_sessions[request_id] = payload
         if self._redis and self._redis.is_connected:
             await self._redis.set(
                 f"dl:sess:{request_id}",
                 json.dumps(payload),
                 ttl_seconds=ttl_seconds,
             )
+        else:
+            self._prune_expired_memory_sessions(now)
+            self._memory_sessions[request_id] = payload
 
     async def _verify_session_owner(self, request_id: str, citizen_id: str) -> bool:
-        """Ensure the DigiLocker session belongs to the requesting citizen."""
+        """Ensure the DigiLocker session belongs to the requesting citizen and is not expired."""
         if self._redis and self._redis.is_connected:
             raw = await self._redis.get(f"dl:sess:{request_id}")
             if raw:
                 data = json.loads(raw)
-                return bool(data.get("citizen_id") == citizen_id)
+                return bool(
+                    data.get("citizen_id") == citizen_id
+                    and self._is_not_expired(data.get("expires_at"))
+                )
 
+        self._prune_expired_memory_sessions()
         mem = self._memory_sessions.get(request_id)
         if mem:
-            return bool(mem.get("citizen_id") == citizen_id)
+            return bool(
+                mem.get("citizen_id") == citizen_id
+                and self._is_not_expired(mem.get("expires_at"))
+            )
 
         consent = self._mongo.get_digilocker_consent(request_id)
         if consent:
-            return bool(consent.get("citizen_id") == citizen_id)
+            return bool(
+                consent.get("citizen_id") == citizen_id
+                and consent.get("status") != "revoked"
+                and self._is_not_expired(consent.get("expires_at"))
+            )
         return False
 
     async def start_consent_session(

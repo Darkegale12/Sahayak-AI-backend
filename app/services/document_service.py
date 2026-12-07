@@ -471,8 +471,10 @@ class DocumentService:
     ) -> tuple[DocumentMetadata, DocumentResult]:
         """Run (or re-run) OCR extraction on a stored document."""
         meta, doc_bytes = await self.fetch_document_content(document_id, citizen_id)
-        if meta.source == DocumentSource.DIGILOCKER:
-            # DigiLocker payloads are structured JSON/XML, not OCR scans
+        if meta.source == DocumentSource.DIGILOCKER and meta.extracted_fields:
+            # Structured DigiLocker JSON/XML payloads already have verified fields;
+            # binary DigiLocker PDFs with empty extracted_fields fall through to OCR
+            # while preserving meta.is_authenticity_verified.
             fields = list(meta.extracted_fields.values())
             result = DocumentResult(
                 document_id=meta.document_id,

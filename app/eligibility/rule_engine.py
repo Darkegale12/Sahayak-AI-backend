@@ -18,6 +18,7 @@ Responsibility:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -414,6 +415,16 @@ def extract_scheme_annual_value_inr(scheme: dict[str, Any]) -> tuple[int, str]:
 
     benefits = scheme.get("benefits") or []
     summary = str(benefits[0]) if benefits else str(scheme.get("benefit_type") or "")
+    # Fallback: extract rupee amount from benefit strings (e.g. "Rs. 50,000/year", "₹6,000")
+    for text in [summary, *(str(b) for b in benefits[1:])]:
+        match = re.search(r"(?:rs\.?|inr|₹)\s*([0-9][0-9,]{2,})", text, re.IGNORECASE)
+        if match:
+            try:
+                parsed = int(match.group(1).replace(",", ""))
+                if parsed > 0:
+                    return parsed, summary
+            except ValueError:
+                pass
     return 0, summary
 
 

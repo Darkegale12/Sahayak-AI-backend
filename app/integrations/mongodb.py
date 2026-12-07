@@ -916,17 +916,33 @@ class MongoDBManager:
         self,
         user_id: str,
         profile_version: int,
+        preferred_language: str | None = None,
+        include_partial_matches: bool | None = None,
     ) -> Optional[Dict[str, Any]]:
-        """Fetch cached recommendation matching exact `(user_id, profile_version)`."""
+        """Fetch cached recommendation matching `(user_id, profile_version)` and query options."""
+        query: Dict[str, Any] = {"user_id": user_id, "profile_version": profile_version}
+        if preferred_language is not None:
+            query["preferred_language"] = preferred_language
+        if include_partial_matches is not None:
+            query["include_partial_matches"] = include_partial_matches
+
         if not self.using_mock and self.recommendations_collection is not None:
             return self.recommendations_collection.find_one(
-                {"user_id": user_id, "profile_version": profile_version},
+                query,
                 {"_id": 0},
                 sort=[("generated_at", -1)],
             )
         for row in reversed(self._in_memory_recommendations):
-            if row.get("user_id") == user_id and row.get("profile_version") == profile_version:
-                return dict(row)
+            if row.get("user_id") != user_id or row.get("profile_version") != profile_version:
+                continue
+            if preferred_language is not None and row.get("preferred_language") != preferred_language:
+                continue
+            if (
+                include_partial_matches is not None
+                and row.get("include_partial_matches") != include_partial_matches
+            ):
+                continue
+            return dict(row)
         return None
 
     def get_recommendation_history(self, user_id: str, limit: int = 10) -> List[Dict[str, Any]]:

@@ -43,6 +43,17 @@ class AppSettings(BaseSettings):
     debug: bool = Field(default=False, alias="DEBUG")
     secret_key: SecretStr = Field(default=SecretStr(""), alias="APP_SECRET_KEY")
     jwt_secret: SecretStr = Field(default=SecretStr(""), alias="JWT_SECRET")
+    cors_origins: str = Field(
+        default="http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173",
+        alias="CORS_ORIGINS",
+    )
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """Parse comma-separated CORS origins into a clean list."""
+        origins = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        return origins or ["http://localhost:3000"]
 
 
 # ── FastAPI Server ─────────────────────────────────────────────

@@ -17,6 +17,7 @@ Agents:
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from loguru import logger
@@ -183,7 +184,11 @@ class SchemeEligibilityAgent:
     def __init__(self) -> None:
         self.settings = get_settings()
 
-    def evaluate_eligibility(self, context: VerifiedCitizenContext) -> EvaluationSummaryResult:
+    def evaluate_eligibility(
+        self,
+        context: VerifiedCitizenContext,
+        engine: Any | None = None,
+    ) -> EvaluationSummaryResult:
         """Execute deterministic rule-tree + top-benefit ranking on verified context from Agent 1."""
         logger.info("Agent 2 [SchemeEligibilityAgent]: Received context from Agent 1 for %s", context.name)
 
@@ -195,8 +200,8 @@ class SchemeEligibilityAgent:
         from app.eligibility.engine import DeterministicEligibilityEngine
         from app.eligibility.schemas import RecommendationRequest
 
-        engine = DeterministicEligibilityEngine()
-        report = engine.recommend(
+        active_engine = engine if engine is not None else DeterministicEligibilityEngine()
+        report = active_engine.recommend(
             RecommendationRequest(
                 citizen_data={
                     "user_id": context.user_id,
@@ -470,13 +475,16 @@ class SchemeEligibilityAgent:
 
 # ── Pipeline Orchestrator Functions ─────────────────────────────
 
-def run_sahayak_two_agent_pipeline(raw_user_profile: Dict[str, Any]) -> EvaluationSummaryResult:
+def run_sahayak_two_agent_pipeline(
+    raw_user_profile: Dict[str, Any],
+    engine: Any | None = None,
+) -> EvaluationSummaryResult:
     """Orchestrate 2-Agent pipeline execution on raw MongoDB citizen user profile."""
     agent1 = DocumentProfileAgent()
     agent2 = SchemeEligibilityAgent()
 
     context = agent1.process_citizen_data(raw_user_profile)
-    result = agent2.evaluate_eligibility(context)
+    result = agent2.evaluate_eligibility(context, engine=engine)
     return result
 
 

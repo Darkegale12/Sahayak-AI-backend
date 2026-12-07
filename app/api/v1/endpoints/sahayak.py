@@ -18,14 +18,17 @@ from __future__ import annotations
 import random
 from datetime import datetime, timezone
 from typing import Any, Dict, List
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 from pydantic import BaseModel, Field
 
+from app.api.deps import get_eligibility_engine
 from app.agents.sahayak_agents import (
     run_sahayak_application_generator,
     run_sahayak_two_agent_pipeline,
 )
+from app.eligibility.engine import CitizenNotFoundError, DeterministicEligibilityEngine
+from app.eligibility.schemas import RecommendationReportCard, RecommendationRequest
 from app.integrations.mongodb import get_mongo_manager
 
 router = APIRouter(prefix="/sahayak", tags=["Sahayak Multi-Agent Engine"])
@@ -90,6 +93,20 @@ def get_scheme_by_id(scheme_id: str) -> Dict[str, Any]:
 
 
 # ── Eligibility Reasoning Endpoint ─────────────────────────────
+
+@router.post("/evaluate", response_model=RecommendationReportCard, summary="Run Deterministic Eligibility & Top-Benefit Recommendation")
+def recommend_citizen_schemes(
+    req: RecommendationRequest,
+    engine: DeterministicEligibilityEngine = Depends(get_eligibility_engine),
+) -> RecommendationReportCard:
+    """Evaluates citizen profile/vault facts against deterministic scheme rules and ranks top 2-3 high-value schemes."""
+    try:
+        return engine.recommend(req)
+    except CitizenNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
 
 @router.post("/evaluate/{user_id}", summary="Evaluate User Eligibility via 2-Agent Pipeline")
 def evaluate_user_eligibility(user_id: str) -> Dict[str, Any]:

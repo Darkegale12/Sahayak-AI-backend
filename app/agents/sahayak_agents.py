@@ -62,9 +62,11 @@ class EligibleSchemeItem(BaseModel):
     category: str
     eligibility_score: int
     priority_level: str
+    estimated_annual_value_inr: int = 0
     key_benefit: str
     rationale: str
     required_documents: List[str]
+    missing_documents: List[str] = Field(default_factory=list)
 
 
 class EvaluationSummaryResult(BaseModel):
@@ -182,7 +184,7 @@ class SchemeEligibilityAgent:
         self.settings = get_settings()
 
     def evaluate_eligibility(self, context: VerifiedCitizenContext) -> EvaluationSummaryResult:
-        """Execute LLM / rule reasoning on verified context received from Agent 1."""
+        """Execute deterministic rule-tree + top-benefit ranking on verified context from Agent 1."""
         logger.info("Agent 2 [SchemeEligibilityAgent]: Received context from Agent 1 for %s", context.name)
 
         handoff_log = [
@@ -190,19 +192,61 @@ class SchemeEligibilityAgent:
             f"Agent 1 -> Agent 2: Verified documents: {', '.join(context.verified_documents)}.",
         ]
 
-        schemes, concise_summary = self._heuristic_rule_engine(context)
-        handoff_log.append("Agent 2: Evaluated all 4 live declarative schemes (NVSP Voter ID, NSP Scholarship, PM-Kisan, PM-Vishwakarma).")
+        from app.eligibility.engine import DeterministicEligibilityEngine
+        from app.eligibility.schemas import RecommendationRequest
 
-        priority_order = {"HIGH": 3, "MEDIUM": 2, "LOW": 1}
-        schemes.sort(key=lambda x: (priority_order.get(x.priority_level, 0), x.eligibility_score), reverse=True)
+        engine = DeterministicEligibilityEngine()
+        report = engine.recommend(
+            RecommendationRequest(
+                citizen_data={
+                    "user_id": context.user_id,
+                    "name": context.name,
+                    "gender": context.gender,
+                    "age": context.age,
+                    "occupation": context.occupation,
+                    "state": context.state,
+                    "district": context.district,
+                    "annual_income": context.annual_income,
+                    "category": context.category,
+                    "land_holding_acres": context.land_holding_acres,
+                    "is_student": context.is_student,
+                    "has_craft_id": context.has_craft_id,
+                },
+                documents=list(context.verified_documents),
+                top_k=3,
+                use_llm_ranking=True,
+                bypass_cache=True,
+            )
+        )
+
+        schemes = [
+            EligibleSchemeItem(
+                scheme_id=rec.scheme_id,
+                scheme_name=rec.scheme_name,
+                category=rec.category or "Welfare",
+                eligibility_score=rec.match_score,
+                priority_level=rec.priority,
+                estimated_annual_value_inr=rec.estimated_annual_value_inr,
+                key_benefit=rec.benefit_summary or f"Up to Rs. {rec.estimated_annual_value_inr:,}/yr",
+                rationale=rec.rationale,
+                required_documents=rec.required_documents,
+                missing_documents=rec.missing_documents,
+            )
+            for rec in report.top_recommendations
+        ]
+
+        handoff_log.append(
+            f"Agent 2: Deterministically evaluated {report.total_schemes_analyzed} declarative schemes "
+            f"via {report.ranking_engine} ({report.model_used}); top {len(schemes)} ranked."
+        )
 
         return EvaluationSummaryResult(
             user_id=context.user_id,
             name=context.name,
-            total_schemes_analyzed=10,
-            eligible_schemes_count=len(schemes),
+            total_schemes_analyzed=report.total_schemes_analyzed,
+            eligible_schemes_count=report.eligible_count,
             top_recommended_schemes=schemes,
-            concise_summary=concise_summary,
+            concise_summary=report.concise_summary,
             agent_handoff_log=handoff_log,
         )
 

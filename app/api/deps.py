@@ -18,6 +18,7 @@ from app.agents.eligibility.agent import EligibilityAgent
 from app.agents.orchestrator.agent import MasterOrchestratorAgent
 from app.agents.scheme.agent import SchemeRecommendationAgent
 from app.config import get_settings, Settings
+from app.eligibility.engine import DeterministicEligibilityEngine
 from app.integrations.qdrant.client import QdrantClient
 from app.ocr.extraction.extractor import OCRExtractor
 from app.ocr.pipeline import DocumentProcessingPipeline
@@ -109,7 +110,13 @@ def get_document_service() -> DocumentService:
 
 
 @lru_cache
+def get_eligibility_engine() -> DeterministicEligibilityEngine:
+    """Dependency provider for DeterministicEligibilityEngine."""
+    return DeterministicEligibilityEngine()
+
+
+@lru_cache
 def get_eligibility_service() -> EligibilityService:
     """Dependency provider for EligibilityService."""
     agent = EligibilityAgent()
-    return EligibilityService(agent)
+    return EligibilityService(agent, recommendation_engine=get_eligibility_engine())

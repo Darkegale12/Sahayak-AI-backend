@@ -36,6 +36,12 @@ DECLARATIVE_SCHEMES: List[Dict[str, Any]] = [
         "level": "Central",
         "state": "All India",
         "benefit_type": "Official Identity & Voting Rights",
+        "benefit": {
+            "summary": "Official Digital e-EPIC Voter Identity Card & Voting Rights",
+            "estimated_annual_value_inr": 0,
+            "type": "civic_identity",
+        },
+        "source_url": "https://voters.eci.gov.in",
         "description": "Form 6 for registration of new voters who have attained 18 years of age. Automatically issues digital e-EPIC and physical Voter ID Card.",
         "benefits": [
             "Official constitutional right to vote in national & state elections",
@@ -47,6 +53,14 @@ DECLARATIVE_SCHEMES: List[Dict[str, Any]] = [
             "max_age": 120,
             "citizenship": "Indian",
             "must_be_resident": True,
+        },
+        "rules": {
+            "all": [
+                {"rule_id": "nvsp_age_min", "field": "age", "op": "gte", "value": 18, "label": "Age >= 18 years"},
+                {"rule_id": "nvsp_age_max", "field": "age", "op": "lte", "value": 120, "label": "Age <= 120 years"},
+                {"rule_id": "nvsp_citizenship", "field": "citizenship", "op": "eq", "value": "Indian", "label": "Indian citizenship"},
+                {"rule_id": "nvsp_resident", "field": "must_be_resident", "op": "eq", "value": True, "label": "Indian residential address verified"},
+            ]
         },
         "required_documents": [
             {"doc_type": "Aadhaar Card", "mandatory": True, "digilocker_fetchable": True},
@@ -80,6 +94,12 @@ DECLARATIVE_SCHEMES: List[Dict[str, Any]] = [
         "level": "Central",
         "state": "All India",
         "benefit_type": "Direct Tuition Reimbursement & Stipend",
+        "benefit": {
+            "summary": "Up to Rs. 50,000/year tuition reimbursement and maintenance stipend",
+            "estimated_annual_value_inr": 50000,
+            "type": "cash_transfer",
+        },
+        "source_url": "https://scholarships.gov.in",
         "description": "Financial scholarship support for undergraduate, engineering (B.Tech), and diploma students from SC/ST/OBC/EWS families.",
         "benefits": [
             "100% tuition and institutional exam fee waiver",
@@ -93,12 +113,22 @@ DECLARATIVE_SCHEMES: List[Dict[str, Any]] = [
             "max_family_income": 250000,
             "allowed_categories": ["SC", "ST", "OBC", "EWS"],
         },
+        "rules": {
+            "all": [
+                {"rule_id": "nsp_age_min", "field": "age", "op": "gte", "value": 16, "label": "Age >= 16 years"},
+                {"rule_id": "nsp_age_max", "field": "age", "op": "lte", "value": 28, "label": "Age <= 28 years"},
+                {"rule_id": "nsp_student", "field": "is_student", "op": "eq", "value": True, "label": "Enrolled student status"},
+                {"rule_id": "nsp_income", "field": "annual_income_inr", "op": "lte", "value": 250000, "label": "Family annual income <= Rs. 2,50,000"},
+                {"rule_id": "nsp_category", "field": "category", "op": "in", "value": ["SC", "ST", "OBC", "EWS"], "label": "Social category in SC/ST/OBC/EWS"},
+            ]
+        },
         "required_documents": [
             {"doc_type": "Aadhaar Card", "mandatory": True, "digilocker_fetchable": True},
             {"doc_type": "12th Board Marksheet", "mandatory": True, "digilocker_fetchable": True},
             {"doc_type": "College Enrollment ID", "mandatory": True, "digilocker_fetchable": True},
             {"doc_type": "Caste Certificate", "mandatory": True, "digilocker_fetchable": True},
             {"doc_type": "Family Income Certificate", "mandatory": True, "digilocker_fetchable": True},
+            {"doc_type": "Bank Passbook", "mandatory": True, "digilocker_fetchable": False},
         ],
         "form_schema": {
             "title": "National Scholarship Portal (NSP) Application",
@@ -126,6 +156,12 @@ DECLARATIVE_SCHEMES: List[Dict[str, Any]] = [
         "level": "Central",
         "state": "All India",
         "benefit_type": "Direct Benefit Transfer (DBT)",
+        "benefit": {
+            "summary": "Rs. 6,000 per year in three equal 4-monthly installments",
+            "estimated_annual_value_inr": 6000,
+            "type": "cash_transfer",
+        },
+        "source_url": "https://pmkisan.gov.in",
         "description": "Direct income support of Rs. 6,000 per year in three equal 4-monthly installments of Rs. 2,000 each for small and marginal landholding farmer families.",
         "benefits": [
             "Rs. 6,000 direct bank transfer per year",
@@ -138,6 +174,15 @@ DECLARATIVE_SCHEMES: List[Dict[str, Any]] = [
             "land_holding_required": True,
             "max_annual_income": 600000,
             "tax_filer_allowed": False,
+        },
+        "rules": {
+            "all": [
+                {"rule_id": "pmk_age_min", "field": "age", "op": "gte", "value": 18, "label": "Age >= 18 years"},
+                {"rule_id": "pmk_age_max", "field": "age", "op": "lte", "value": 100, "label": "Age <= 100 years"},
+                {"rule_id": "pmk_land", "field": "land_holding_acres", "op": "gt", "value": 0, "label": "Cultivable agricultural land > 0 acres"},
+                {"rule_id": "pmk_income", "field": "annual_income_inr", "op": "lte", "value": 600000, "label": "Annual income <= Rs. 6,00,000"},
+                {"not": {"rule_id": "pmk_non_taxpayer", "field": "tax_filer", "op": "eq", "value": True, "label": "Not an income-tax payer"}},
+            ]
         },
         "required_documents": [
             {"doc_type": "Aadhaar Card", "mandatory": True, "digilocker_fetchable": True},
@@ -167,6 +212,150 @@ DECLARATIVE_SCHEMES: List[Dict[str, Any]] = [
           {"step_number": 6, "title": "District Revenue Officer Scrutiny", "action": "Submit record to Block/District Agriculture Officer verification queue."},
           {"step_number": 7, "title": "Beneficiary ID Generation", "action": "Issue PM-KISAN Farmer Registration ID (PMK-AGR-YYYY-XXXXX) and activate installment schedule."}
         ],
+    },
+    {
+        "scheme_id": "pm-vishwakarma",
+        "name": "PM Vishwakarma Kaushal Samman Yojana",
+        "short_name": "PM Vishwakarma",
+        "department": "Ministry of Micro, Small and Medium Enterprises",
+        "ministry": "Ministry of MSME",
+        "category": "Artisan & MSME",
+        "level": "Central",
+        "state": "All India",
+        "benefit_type": "Toolkit Grant, Skill Training & Subsidized Credit",
+        "benefit": {
+            "summary": "Rs. 15,000 toolkit e-voucher + up to Rs. 3,00,000 collateral-free credit at 5% interest",
+            "estimated_annual_value_inr": 15000,
+            "type": "grant_and_credit",
+        },
+        "source_url": "https://pmvishwakarma.gov.in",
+        "description": "End-to-end holistic support for traditional artisans and craftspeople (weavers, carpenters, tailors, potters, blacksmiths) including recognition certificate, toolkit grant, and collateral-free enterprise credit.",
+        "benefits": [
+            "Rs. 15,000 modern toolkit incentive grant",
+            "Collateral-free enterprise credit up to Rs. 3,00,000 in two tranches at 5% interest",
+            "Skill upgradation training with Rs. 500/day stipend",
+        ],
+        "eligibility_rules": {
+            "min_age": 18,
+            "has_craft_id": True,
+            "tax_filer_allowed": False,
+        },
+        "rules": {
+            "all": [
+                {"rule_id": "pmv_age_min", "field": "age", "op": "gte", "value": 18, "label": "Age >= 18 years"},
+                {"rule_id": "pmv_craft", "field": "has_craft_id", "op": "eq", "value": True, "label": "Verified artisan / traditional trade credential"},
+                {"not": {"rule_id": "pmv_non_taxpayer", "field": "tax_filer", "op": "eq", "value": True, "label": "Not an income-tax payer"}},
+            ]
+        },
+        "required_documents": [
+            {"doc_type": "Aadhaar Card", "mandatory": True, "digilocker_fetchable": True},
+            {"doc_type": "Artisan Craft ID Card", "mandatory": True, "digilocker_fetchable": False},
+            {"doc_type": "Bank Passbook", "mandatory": True, "digilocker_fetchable": False},
+        ],
+        "form_schema": {
+            "title": "PM Vishwakarma Artisan Registration",
+            "fields": [
+                {"name": "artisan_name", "label": "Artisan Full Name", "type": "text", "auto_fill_from": "profile.name", "required": True},
+                {"name": "trade", "label": "Traditional Trade", "type": "text", "auto_fill_from": "documents.craft.trade", "required": True},
+                {"name": "artisan_id", "label": "Craft ID Number", "type": "text", "auto_fill_from": "documents.craft.artisan_id", "required": True},
+                {"name": "aadhaar_number", "label": "Aadhaar Number", "type": "text", "auto_fill_from": "documents.aadhaar.aadhaar_number", "required": True},
+                {"name": "bank_account_number", "label": "Bank Account Number", "type": "text", "auto_fill_from": "documents.bank.account_number", "required": True},
+                {"name": "bank_ifsc", "label": "Bank IFSC Code", "type": "text", "auto_fill_from": "documents.bank.ifsc", "required": True},
+            ],
+        },
+    },
+    {
+        "scheme_id": "ayushman-bharat",
+        "name": "Ayushman Bharat Pradhan Mantri Jan Arogya Yojana (AB-PMJAY)",
+        "short_name": "Ayushman Bharat",
+        "department": "National Health Authority",
+        "ministry": "Ministry of Health and Family Welfare",
+        "category": "Healthcare",
+        "level": "Central",
+        "state": "All India",
+        "benefit_type": "Cashless Health Insurance Cover",
+        "benefit": {
+            "summary": "Rs. 5,00,000 per family per year cashless secondary and tertiary hospitalization cover",
+            "estimated_annual_value_inr": 500000,
+            "type": "health_insurance",
+        },
+        "source_url": "https://pmjay.gov.in",
+        "description": "Cashless health assurance cover of up to Rs. 5,00,000 per family per year across empanelled public and private hospitals for economically vulnerable BPL/SECC households.",
+        "benefits": [
+            "Rs. 5,00,000 annual cashless hospitalization coverage per family",
+            "Pre- and post-hospitalization medicine and diagnostics cover",
+            "Portability across empanelled hospitals nationwide",
+        ],
+        "eligibility_rules": {
+            "requires_bpl": True,
+            "max_annual_income": 250000,
+        },
+        "rules": {
+            "all": [
+                {"rule_id": "pmjay_bpl", "field": "bpl_card_holder", "op": "eq", "value": True, "label": "BPL / SECC priority household eligibility"},
+                {"rule_id": "pmjay_income", "field": "annual_income_inr", "op": "lte", "value": 250000, "label": "Annual family income <= Rs. 2,50,000"},
+            ]
+        },
+        "required_documents": [
+            {"doc_type": "Aadhaar Card", "mandatory": True, "digilocker_fetchable": True},
+            {"doc_type": "Ration Card / BPL Card", "mandatory": True, "digilocker_fetchable": True},
+            {"doc_type": "Annual Income Certificate", "mandatory": False, "digilocker_fetchable": True},
+        ],
+        "form_schema": {
+            "title": "AB-PMJAY Ayushman Card Verification",
+            "fields": [
+                {"name": "beneficiary_name", "label": "Beneficiary Full Name", "type": "text", "auto_fill_from": "profile.name", "required": True},
+                {"name": "state", "label": "State", "type": "select", "auto_fill_from": "profile.state", "required": True},
+                {"name": "aadhaar_number", "label": "Aadhaar Number", "type": "text", "auto_fill_from": "documents.aadhaar.aadhaar_number", "required": True},
+            ],
+        },
+    },
+    {
+        "scheme_id": "pm-surya-ghar",
+        "name": "PM Surya Ghar: Muft Bijli Yojana",
+        "short_name": "PM Surya Ghar",
+        "department": "Ministry of New and Renewable Energy",
+        "ministry": "Ministry of New and Renewable Energy",
+        "category": "Energy & Housing",
+        "level": "Central",
+        "state": "All India",
+        "benefit_type": "Rooftop Solar Capital Subsidy",
+        "benefit": {
+            "summary": "Up to Rs. 78,000 direct rooftop solar subsidy + 300 units/month free electricity",
+            "estimated_annual_value_inr": 78000,
+            "type": "capital_subsidy",
+        },
+        "source_url": "https://pmsuryaghar.gov.in",
+        "description": "Central financial assistance for residential households installing rooftop solar panels (Rs. 30,000/kW up to 2 kW and Rs. 18,000 for 3rd kW, capped at Rs. 78,000).",
+        "benefits": [
+            "Direct subsidy up to Rs. 78,000 credited to consumer bank account",
+            "Up to 300 units of free residential electricity per month",
+        ],
+        "eligibility_rules": {
+            "min_age": 18,
+            "citizenship": "Indian",
+            "requires_electricity_connection": True,
+        },
+        "rules": {
+            "all": [
+                {"rule_id": "surya_age", "field": "age", "op": "gte", "value": 18, "label": "Applicant age >= 18 years"},
+                {"rule_id": "surya_citizen", "field": "citizenship", "op": "eq", "value": "Indian", "label": "Indian citizen"},
+                {"rule_id": "surya_elec", "field": "has_electricity_connection", "op": "eq", "value": True, "label": "Active residential electricity consumer connection"},
+            ]
+        },
+        "required_documents": [
+            {"doc_type": "Aadhaar Card", "mandatory": True, "digilocker_fetchable": True},
+            {"doc_type": "Electricity Bill", "mandatory": True, "digilocker_fetchable": False},
+            {"doc_type": "Bank Passbook", "mandatory": True, "digilocker_fetchable": False},
+        ],
+        "form_schema": {
+            "title": "PM Surya Ghar National Portal Registration",
+            "fields": [
+                {"name": "consumer_name", "label": "Consumer Full Name", "type": "text", "auto_fill_from": "profile.name", "required": True},
+                {"name": "state", "label": "State", "type": "select", "auto_fill_from": "profile.state", "required": True},
+                {"name": "bank_account_number", "label": "Bank Account Number", "type": "text", "auto_fill_from": "documents.bank.account_number", "required": True},
+            ],
+        },
     },
 ]
 
@@ -379,6 +568,8 @@ class MongoDBManager:
         self._in_memory_profiles: Dict[str, Dict[str, Any]] = {}
         self._in_memory_schemes: Dict[str, Dict[str, Any]] = {}
         self._in_memory_applications: Dict[str, Dict[str, Any]] = {}
+        self._in_memory_recommendations: List[Dict[str, Any]] = []
+        self.recommendations_collection: Any = None
         self.using_mock = False
         self._connect()
 
@@ -391,6 +582,7 @@ class MongoDBManager:
             self.user_collection = self.db["user_profiles"]
             self.schemes_collection = self.db["schemes"]
             self.applications_collection = self.db["applications"]
+            self.recommendations_collection = self.db["recommendations"]
             logger.info("Connected to MongoDB at %s (DB: %s)", self.uri, self.db_name)
         except (ConnectionFailure, ServerSelectionTimeoutError) as exc:
             logger.warning(
@@ -521,6 +713,49 @@ class MongoDBManager:
             return self.applications_collection.find_one({"application_id": application_id}, {"_id": 0})
 
         return self._in_memory_applications.get(application_id)
+
+    # ── Recommendations Cache & History Methods ───────────────────
+
+    def save_recommendation(self, report_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Persist an eligibility recommendation report card keyed by `(user_id, profile_version)`."""
+        rec_id = report_data.get("recommendation_id")
+        if not self.using_mock and self.recommendations_collection is not None:
+            self.recommendations_collection.update_one(
+                {"recommendation_id": rec_id},
+                {"$set": report_data},
+                upsert=True,
+            )
+        else:
+            self._in_memory_recommendations.append(dict(report_data))
+        return report_data
+
+    def get_latest_recommendation(
+        self,
+        user_id: str,
+        profile_version: int,
+    ) -> Optional[Dict[str, Any]]:
+        """Fetch cached recommendation matching exact `(user_id, profile_version)`."""
+        if not self.using_mock and self.recommendations_collection is not None:
+            return self.recommendations_collection.find_one(
+                {"user_id": user_id, "profile_version": profile_version},
+                {"_id": 0},
+                sort=[("generated_at", -1)],
+            )
+        for row in reversed(self._in_memory_recommendations):
+            if row.get("user_id") == user_id and row.get("profile_version") == profile_version:
+                return dict(row)
+        return None
+
+    def get_recommendation_history(self, user_id: str, limit: int = 10) -> List[Dict[str, Any]]:
+        """List saved recommendation report cards for `user_id`, newest first."""
+        if not self.using_mock and self.recommendations_collection is not None:
+            return list(
+                self.recommendations_collection.find({"user_id": user_id}, {"_id": 0})
+                .sort("generated_at", -1)
+                .limit(limit)
+            )
+        rows = [dict(r) for r in self._in_memory_recommendations if r.get("user_id") == user_id]
+        return list(reversed(rows))[:limit]
 
 
 # Singleton instance helper

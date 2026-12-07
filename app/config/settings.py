@@ -19,8 +19,10 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr, computed_field
+from pydantic import Field, SecretStr, computed_field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEFAULT_AADHAAR_HMAC_SECRET = "sahayak-dev-aadhaar-hmac-secret-change-in-prod"
 
 # ── Application ────────────────────────────────────────────────
 
@@ -182,7 +184,7 @@ class DocumentVaultSettings(BaseSettings):
         alias="DOCUMENT_SSE_ENABLED",
     )
     aadhaar_hmac_secret: SecretStr = Field(
-        default=SecretStr("sahayak-dev-aadhaar-hmac-secret-change-in-prod"),
+        default=SecretStr(_DEFAULT_AADHAAR_HMAC_SECRET),
         alias="AADHAAR_HMAC_SECRET",
     )
     enable_paddleocr: bool = Field(
@@ -352,6 +354,17 @@ class Settings(BaseSettings):
     backend: BackendSettings = Field(default_factory=BackendSettings)
     kafka: KafkaSettings = Field(default_factory=KafkaSettings)
     observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
+
+    @model_validator(mode="after")
+    def _validate_production_secrets(self) -> Settings:
+        """Reject dev placeholder secrets when running in production mode."""
+        if self.app.app_env == "production":
+            hmac_secret = self.document_vault.aadhaar_hmac_secret.get_secret_value().strip()
+            if not hmac_secret or hmac_secret == _DEFAULT_AADHAAR_HMAC_SECRET or len(hmac_secret) < 16:
+                raise ValueError(
+                    "AADHAAR_HMAC_SECRET must be set to a strong non-default secret (>= 16 chars) in production."
+                )
+        return self
 
 
 @lru_cache(maxsize=1)

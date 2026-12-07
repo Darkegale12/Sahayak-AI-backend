@@ -137,6 +137,8 @@ Uses existing **MongoDB** infrastructure (`BE_Project_Sahayak_AI_User_Informatio
 
 All vault and DigiLocker endpoints live under `/api/v1` and require authentication (`Authorization: Bearer <supabase_jwt>` or `X-Citizen-Id` in non-production dev mode):
 
+> **Frontend Integration Note (`Sahayak-Frontend`)**: Every request to `/api/v1/documents/*` (except `/analyze`) and `/api/v1/digilocker/*` is protected by `Depends(get_current_citizen_id)` and returns `401 Unauthorized` without auth headers. Ensure `Sahayak-Frontend` attaches `Authorization: Bearer <supabase_jwt>` (or `X-Citizen-Id` during local development when `ALLOW_DEV_HEADER_AUTH=true`) when calling DigiLocker or Document Vault endpoints. In `APP_ENV=production`, Supabase JWT `aud="authenticated"` and a non-default `AADHAAR_HMAC_SECRET` are strictly enforced.
+
 | Method | Endpoint | Purpose |
 | :--- | :--- | :--- |
 | `POST` | `/api/v1/documents/upload` | Validate, deduplicate/reuse, store in MinIO, classify & extract via OCR |

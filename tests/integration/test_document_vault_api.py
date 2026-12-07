@@ -185,3 +185,56 @@ def test_supabase_jwt_auth_when_secret_configured(test_client: TestClient, monke
 
     # Ensure get_document_service is callable cleanly
     assert get_document_service() is not None
+
+
+def test_production_jwt_verifies_audience_and_blocks_dev_header(test_client: TestClient, monkeypatch):
+    from pydantic import SecretStr
+
+    settings = get_settings()
+    secret = "test-super-secret-supabase-jwt-key-32bytes"
+    monkeypatch.setattr(settings.auth, "supabase_jwt_secret", SecretStr(secret))
+    monkeypatch.setattr(settings.app, "app_env", "production")
+
+    # Dev header must be rejected in production
+    dev_header_res = test_client.get(
+        "/api/v1/documents",
+        headers={"X-Citizen-Id": "spoofed-citizen"},
+    )
+    assert dev_header_res.status_code == 401
+
+    # DigiLocker without auth header must return 401
+    dl_unauth = test_client.post("/api/v1/digilocker/start", json={"scopes": ["aadhaar"]})
+    assert dl_unauth.status_code == 401
+
+    # Token with wrong audience must be rejected in production
+    wrong_aud_token = jwt.encode(
+        {
+            "sub": "jwt-citizen-99",
+            "aud": "wrong-audience",
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
+        },
+        secret,
+        algorithm="HS256",
+    )
+    wrong_aud_res = test_client.get(
+        "/api/v1/documents",
+        headers={"Authorization": f"Bearer {wrong_aud_token}"},
+    )
+    assert wrong_aud_res.status_code == 401
+
+    # Valid authenticated audience succeeds in production
+    valid_token = jwt.encode(
+        {
+            "sub": "jwt-citizen-prod",
+            "aud": "authenticated",
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
+        },
+        secret,
+        algorithm="HS256",
+    )
+    ok_res = test_client.get(
+        "/api/v1/documents",
+        headers={"Authorization": f"Bearer {valid_token}"},
+    )
+    assert ok_res.status_code == 200
+    assert ok_res.json()["citizen_id"] == "jwt-citizen-prod"

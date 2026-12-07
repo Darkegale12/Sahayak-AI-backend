@@ -267,3 +267,20 @@ def test_pii_log_redaction():
     assert "eyJhbGciOiJIUzI1NiJ9" not in scrubbed
     assert "deadbeef" not in scrubbed
     assert redact_value("presigned_url", "https://minio/bucket/key?X-Amz-Signature=abc") == "***REDACTED***"
+
+
+def test_production_rejects_default_aadhaar_hmac_secret():
+    from pydantic import SecretStr, ValidationError
+
+    from app.config.settings import AppSettings, DocumentVaultSettings, Settings
+
+    with pytest.raises(ValidationError):
+        Settings(app=AppSettings(app_env="production"))
+
+    prod_settings = Settings(
+        app=AppSettings(app_env="production"),
+        document_vault=DocumentVaultSettings(
+            aadhaar_hmac_secret=SecretStr("strong-prod-hmac-secret-value-987654321")
+        ),
+    )
+    assert prod_settings.app.app_env == "production"

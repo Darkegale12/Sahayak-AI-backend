@@ -201,11 +201,13 @@ async def get_current_citizen_id(
         )
         if jwt_secret:
             try:
+                is_prod = settings.app.app_env == "production"
                 payload = jwt.decode(
                     token.strip(),
                     jwt_secret,
                     algorithms=["HS256"],
-                    options={"verify_aud": False},
+                    audience="authenticated" if is_prod else None,
+                    options={"verify_aud": is_prod},
                 )
                 sub = str(payload.get("sub", "")).strip()
                 if not sub:
